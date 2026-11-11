@@ -5,7 +5,7 @@ import { noticesText, packagesIn, ROOT_FILE, rootLists } from '../../../scripts/
 describe('third-party notices', () => {
   it('packagesIn names the npm packages of bundled module paths, scoped ones included', () => {
     expect(packagesIn([
-      String.raw`Z:\Git\pixel3d\node_modules\three\build\three.module.js`,
+      String.raw`Y:\Git\pixel3d\node_modules\three\build\three.module.js`,
       '/repo/node_modules/@jsquash/webp/decode.js',
       '\0virtual:/repo/node_modules/workbox-window/build/workbox-window.prod.es5.mjs',
       '/repo/node_modules/a/node_modules/b/index.js',
