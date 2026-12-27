@@ -34,3 +34,12 @@ export function floodCells(cells: ArrayLike<number>, w: number, h: number, x: nu
   }
   return out;
 }
+
+/** Every cell that holds the same color as (x, y), joined to it or not: what the Erase color tool empties. None for an empty cell (-1) or one outside the grid. */
+export function colorCells(cells: ArrayLike<number>, w: number, h: number, x: number, y: number): { x: number; y: number }[] {
+  if (x < 0 || y < 0 || x >= w || y >= h) return [];
+  const v = cells[y * w + x]!, out: { x: number; y: number }[] = [];
+  if (v < 0) return out;
+  for (let k = 0; k < w * h; k++) if (cells[k] === v) out.push({ x: k % w, y: Math.floor(k / w) });
+  return out;
+}

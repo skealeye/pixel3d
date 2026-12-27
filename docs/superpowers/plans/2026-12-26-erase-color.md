@@ -38,11 +38,11 @@
 **Interfaces:**
 - Produces: `colorCells(cells: ArrayLike<number>, w: number, h: number, x: number, y: number): { x: number; y: number }[]` — every cell holding the same color as (x, y), joined or not; `[]` when (x, y) is outside the grid or empty (-1).
 
-- [ ] **Step 1: Failing tests** in `describe('colorCells')`, on the 3 × 3 grid `[0, 1, -1, 1, 0, -1, -1, -1, 0]`: from (0, 0) it returns `0,0`, `1,1`, `2,2` (not joined); from (2, 0), an empty cell, `[]`; from (3, 0), outside, `[]`.
-- [ ] **Step 2:** `npx vitest run packages/web/test/brush.test.ts` fails on the missing export.
-- [ ] **Step 3:** Implement `colorCells`.
-- [ ] **Step 4:** The same command passes.
-- [ ] **Step 5:** Commit `v0.2.66: colorCells, the cells of one color`.
+- [x] **Step 1: Failing tests** in `describe('colorCells')`, on the 3 × 3 grid `[0, 1, -1, 1, 0, -1, -1, -1, 0]`: from (0, 0) it returns `0,0`, `1,1`, `2,2` (not joined); from (2, 0), an empty cell, `[]`; from (3, 0), outside, `[]`.
+- [x] **Step 2:** `npx vitest run packages/web/test/brush.test.ts` fails on the missing export.
+- [x] **Step 3:** Implement `colorCells`.
+- [x] **Step 4:** The same command passes.
+- [x] **Step 5:** Commit `v0.2.66: colorCells, the cells of one color`.
 
 ### Task 2: The Erase color tool, PC and phone
 

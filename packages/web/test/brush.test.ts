@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMON_COLORS, PALETTE_MAX, floodCells, footprint } from '../src/brush';
+import { COMMON_COLORS, PALETTE_MAX, colorCells, floodCells, footprint } from '../src/brush';
 
 describe('footprint', () => {
   it('size 1 is the cell itself', () => {
@@ -39,5 +39,19 @@ describe('floodCells', () => {
   });
   it('is empty outside the grid', () => {
     expect(floodCells(cells, 3, 3, 3, 0)).toEqual([]);
+  });
+});
+
+describe('colorCells', () => {
+  // 3 x 3: color 0 on the diagonal (its cells touch only at corners), color 1 beside it, the rest empty (-1)
+  const cells = [0, 1, -1, 1, 0, -1, -1, -1, 0];
+  it('covers every cell of the color, joined or not', () => {
+    expect(colorCells(cells, 3, 3, 0, 0).map((c) => `${c.x},${c.y}`).sort()).toEqual(['0,0', '1,1', '2,2']);
+  });
+  it('is empty on an empty cell', () => {
+    expect(colorCells(cells, 3, 3, 2, 0)).toEqual([]);
+  });
+  it('is empty outside the grid', () => {
+    expect(colorCells(cells, 3, 3, 3, 0)).toEqual([]);
   });
 });
