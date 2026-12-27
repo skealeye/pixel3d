@@ -215,7 +215,9 @@ describe('buildModel', () => {
     const g = noisy();
     await checkAll(await buildModel(g, DEFAULTS));
     expect(await timeBuild(g)).toBeLessThan(400);
-  });
+    // checking the model is the slow part (about 4.5 s alone, more while the other test files run beside it): it gets
+    // room, and only the build is held to its 400 ms
+  }, 30_000);
 
   // R3 target. CrossSection.extrude measures ~180 ms here (Clipper ~60 ms + triangulation ~100 ms for 14k loops),
   // so this stays skipped until the preview fast path lands. Run with PIXEL3D_PERF=1.
