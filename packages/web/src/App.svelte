@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { VERSION, type Edit } from '@pixel3d/core';
-  import { redo, app, ui, undo, stopPicking } from './state.svelte';
+  import { redo, app, toast, ui, undo, stopPicking } from './state.svelte';
   import { BRUSHES } from './brush';
+  import { compactEdits } from './pipeline';
   import { listen } from './load';
   import { register } from './hook';
   import { latencies } from './perf';
@@ -63,11 +64,20 @@
     });
   });
 
-  // the phone's drawing is kept in the browser's storage: saved a moment after each change, and when the page is hidden
+  // the phone's drawing is kept in the browser's storage: saved a moment after each change, and when the page is hidden.
+  // What is saved redraws the picture (one edit per filled pixel), not every stroke that led to it: the strokes of a
+  // long session would outgrow the storage, and later changes would no longer be kept
+  /** The last save failed: said once, not after every stroke. */
+  let unsaved = false;
   $effect(() => {
     const src = app.source, edits = app.edits, colors = app.settings.colors.max;
     if (!ui.phone || !src?.blank) return;
-    const save = () => saveSketch({ v: 1, w: src.img.width, h: src.img.height, colors, edits: $state.snapshot(edits) as Edit[] });
+    const save = () => {
+      const { width: w, height: h } = src.img;
+      const ok = saveSketch({ v: 1, w, h, colors, edits: compactEdits(w, h, $state.snapshot(edits) as Edit[]) });
+      if (!ok && !unsaved) toast("This browser can't keep your drawing. Save PNG before you close the page.");
+      unsaved = !ok;
+    };
     const timer = setTimeout(save, 400);
     const hide = () => { if (document.visibilityState === 'hidden') { clearTimeout(timer); save(); } };
     document.addEventListener('visibilitychange', hide);

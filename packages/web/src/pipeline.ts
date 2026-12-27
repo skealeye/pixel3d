@@ -150,7 +150,12 @@ export function computeGrid(src: Source, s: Settings, edits: Edit[], showBg = fa
  */
 function blankGrid(base: Grid, s: Settings, edits: Edit[]): { grid: Grid; dropped: Edit[] } {
   const r = applyEdits(base, edits.filter((e) => e.kind !== 'height'));
-  const explicit: Edit[] = [];
+  return { grid: applyEdits(applyHeightMode(r.grid, heightModeOf(s)), explicitHeights(edits)).grid, dropped: r.dropped };
+}
+
+/** The heights set one by one, each under the name its color has after the recolors that follow it; one whose color was deleted later is left out. */
+function explicitHeights(edits: Edit[]): Extract<Edit, { kind: 'height' }>[] {
+  const explicit: Extract<Edit, { kind: 'height' }>[] = [];
   edits.forEach((e, i) => {
     if (e.kind !== 'height') return;
     let hex: string | null = e.hex;
@@ -160,7 +165,25 @@ function blankGrid(base: Grid, s: Settings, edits: Edit[]): { grid: Grid; droppe
     }
     if (hex) explicit.push({ ...e, hex });
   });
-  return { grid: applyEdits(applyHeightMode(r.grid, heightModeOf(s)), explicit).grid, dropped: r.dropped };
+  return explicit;
+}
+
+/**
+ * The shortest edits that redraw a drawn `w` × `h` canvas as `edits` leave it: each filled pixel painted once, color by
+ * color in the palette's order (the Random height mode goes by that order), then the heights set by hand, the last one
+ * for each color. What strokes painted over or erased is gone, and so are the recolors and deletes, so this list does
+ * not grow with every stroke: what the phone keeps of a drawing depends on the size of its canvas alone.
+ */
+export function compactEdits(w: number, h: number, edits: Edit[]): Edit[] {
+  const empty: Grid = { w, h, cells: new Int16Array(w * h).fill(-1), palette: [] };
+  const { grid } = applyEdits(empty, edits.filter((e) => e.kind !== 'height'));
+  const out: Edit[] = [];
+  grid.palette.forEach((p, v) => {
+    for (let k = 0; k < grid.cells.length; k++) if (grid.cells[k] === v) out.push({ kind: 'paint', x: k % w, y: Math.floor(k / w), hex: p.hex });
+  });
+  const heights = new Map<string, Edit>();
+  for (const e of explicitHeights(edits)) heights.set(e.hex, e);
+  return [...out, ...heights.values()];
 }
 
 /** The grid size pixelating gives at `across` pixels wide (as core `pixelate`: never wider than the region, aspect kept). */

@@ -948,6 +948,56 @@ test.describe('phone fill and autosave', () => {
   });
 });
 
+test.describe('phone autosave size', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  const editCount = (page: Page) => page.evaluate(() => (window as unknown as { __pixel3d: { snapshot(): { edits: unknown[] } } }).__pixel3d.snapshot().edits.length);
+  const savedCount = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('pixel3d.sketch') ?? 'null') as { edits: unknown[] } | null)?.edits.length ?? -1);
+
+  test('the saved drawing holds one entry per filled pixel, however many strokes made it', async ({ page }) => {
+    await page.goto('/?test');
+    await color(page, '#ff0000');
+    // fill the whole canvas and erase it again, three times over: thousands of edits and an empty picture
+    for (let round = 0; round < 3; round++) {
+      await page.locator('#phTool-fill').click();
+      await tap(page, 2, 2);
+      await page.locator('#phTool-eraseColor').click();
+      await tap(page, 2, 2);
+    }
+    await page.locator('#phTool-paint').click();
+    await tap(page, 3, 4);
+    await tap(page, 6, 7);
+    expect(await editCount(page)).toBeGreaterThan(6000);
+    await expect.poll(() => savedCount(page)).toBe(2);
+    await page.reload();
+    await expect.poll(async () => (await snap(page)).grid?.opaque).toBe(2);
+    expect((await snap(page)).grid!.palette.map((p) => p.hex)).toEqual(['#ff0000']);
+    expect(await editCount(page)).toBe(2);
+  });
+
+  test('a drawing the browser cannot keep says so, once', async ({ page }) => {
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'pixel3d.sketch') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        set.call(this, key, value);
+      };
+    });
+    await page.goto('/?test');
+    await color(page, '#ff0000');
+    await page.locator('#phTool-paint').click();
+    await tap(page, 3, 4);
+    const toast = page.locator('.toast');
+    await expect(toast).toHaveText("This browser can't keep your drawing. Save PNG before you close the page.");
+    await expect(toast).toHaveClass(/\bshow\b/);
+    // not again after every stroke
+    await expect(toast).not.toHaveClass(/\bshow\b/);
+    await tap(page, 6, 7);
+    await page.waitForTimeout(900);
+    await expect(toast).not.toHaveClass(/\bshow\b/);
+  });
+});
+
 test.describe('phone erase color', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

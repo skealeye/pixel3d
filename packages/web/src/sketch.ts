@@ -6,8 +6,9 @@ export interface Sketch { v: 1; w: number; h: number; colors: number; edits: Edi
 const KEY = 'pixel3d.sketch';
 const KINDS = new Set(['recolor', 'delete', 'height', 'paint', 'add']);
 
-export function saveSketch(s: Sketch): void {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage full or blocked: the drawing just isn't kept */ }
+/** Keep the sketch. False when the browser would not take it (storage full or blocked): the drawing is then not kept. */
+export function saveSketch(s: Sketch): boolean {
+  try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch { return false; }
 }
 
 /** The saved sketch, or null when there is none or it doesn't look right. */
