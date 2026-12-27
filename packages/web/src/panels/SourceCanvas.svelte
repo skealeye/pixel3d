@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { change, app, ui } from '../state.svelte';
   import { colorAt } from '../pipeline';
-  import { cropTo, paintCells, pieceCount } from '../actions.svelte';
+  import { cropTo, eraseColor, paintCells, pieceCount } from '../actions.svelte';
   import { floodCells, footprint } from '../brush';
   import { pinchView, type PinchStart, type Pt } from '../pinch';
 
@@ -15,11 +15,13 @@
   /** CSS size of the square canvas. */
   let size = $state(160);
   let pan = $state({ x: 0, y: 0 });
-  /** A pan remembers where it started so a click (no movement) can pick a color; a paint stroke its last cell. */
+  /** A pan remembers where it started so a click (no movement) can pick a color; a paint stroke its last cell; a press
+   * with Erase color the cell it landed on, whose color goes when it lifts. */
   let drag:
     | { kind: 'pan'; x: number; y: number; at: { x: number; y: number } }
     | { kind: 'crop'; c0: number; r0: number }
     | { kind: 'paint'; i: number; j: number; pushed: boolean }
+    | { kind: 'tap'; i: number; j: number }
     | null = null;
   /** Fingers on the canvas (touch only), by pointer id, relative to the canvas centre. */
   const touches = new Map<number, Pt>();
@@ -204,6 +206,11 @@
       if (at.inside) paintCells(floodCells(at.g.cells, at.g.w, at.g.h, at.i, at.j), true);
       return;
     }
+    if (ui.tool === 'eraseColor' && e.button === 0 && at) {
+      // the color goes when the press lifts, not now: a second finger landing first makes it a pinch, which erases nothing
+      drag = { kind: 'tap', i: at.i, j: at.j };
+      return;
+    }
     if (ui.tool !== 'select' && e.button === 0 && at) {
       drag = { kind: 'paint', i: at.i, j: at.j, pushed: false };
       const cell = { x: at.i, y: at.j };
@@ -246,6 +253,7 @@
     }
     if (!drag) return;
     if (drag.kind === 'pan') { pan = { x: e.clientX - drag.x, y: e.clientY - drag.y }; return; }
+    if (drag.kind === 'tap') return;
     const at = cellAt(e);
     if (!at) return;
     if (drag.kind === 'paint') {
@@ -272,6 +280,11 @@
     const d = drag, s = sel;
     drag = null;
     sel = null;
+    // Erase color: every pixel of the color that was pressed (a cancelled press was never a tap)
+    if (d?.kind === 'tap') {
+      if (e.type !== 'pointercancel') eraseColor(d.i, d.j);
+      return;
+    }
     // Select: a click without a drag picks the color under the pointer
     if (d?.kind === 'pan' && ui.tool === 'select' && e.type !== 'pointercancel' && Math.hypot(e.clientX - d.at.x, e.clientY - d.at.y) < 4) {
       const at = cellAt(e), v = at?.inside ? at.g.cells[at.j * at.g.w + at.i]! : -1;
@@ -299,7 +312,7 @@
 <div class="source" id="sourceBox" bind:this={box}>
   <canvas {id} bind:this={canvas} class:pan={!ui.picking && !ui.cropping && ui.tool === 'select'} class:crop={ui.cropping}
     class:draw={!ui.picking && !ui.cropping && ui.tool !== 'select'}
-    class:t-paint={!ui.picking && !ui.cropping && ui.tool === 'paint'} class:t-erase={!ui.picking && !ui.cropping && ui.tool === 'erase'} class:t-fill={!ui.picking && !ui.cropping && ui.tool === 'fill'}
+    class:t-paint={!ui.picking && !ui.cropping && ui.tool === 'paint'} class:t-erase={!ui.picking && !ui.cropping && ui.tool === 'erase'} class:t-eraseColor={!ui.picking && !ui.cropping && ui.tool === 'eraseColor'} class:t-fill={!ui.picking && !ui.cropping && ui.tool === 'fill'}
     class:t-pick={!ui.picking && !ui.cropping && ui.tool === 'select' && (ui.editor || ui.phone)}
     title="Scroll to zoom, drag to pan, double-click to fit"
     onmousedown={(e) => e.preventDefault()} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onlostpointercapture={(e) => touches.delete(e.pointerId)} ondblclick={dblclick}></canvas>

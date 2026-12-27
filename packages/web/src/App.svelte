@@ -111,6 +111,7 @@
       const k = e.key.toLowerCase(), i = BRUSHES.indexOf(ui.brush);
       if (k === 'b') ui.tool = 'paint';
       else if (k === 'e') ui.tool = 'erase';
+      else if (k === 'x') ui.tool = 'eraseColor';
       else if (k === 'f') ui.tool = 'fill';
       else if (k === 'i') ui.tool = 'select';
       else if (k === '[') ui.brush = BRUSHES[Math.max(0, i - 1)]!;

@@ -509,4 +509,42 @@ test.describe('pixel editor', () => {
     await page.keyboard.press('[');
     await expect(page.locator('#editor [data-brush="1"]')).toHaveClass(/\bon\b/);
   });
+
+  test('Erase color empties every pixel of the clicked color in one undo step, and says how many', async ({ page }) => {
+    await loadPotion(page);
+    await openEditor(page);
+    await page.locator('#editor [data-tool=eraseColor]').click();
+    const undo = (await snap(page)).undo;
+    await clickCell(page, 7, 9);
+    const n = POTION_CELLS - (await opaque(page));
+    expect(n).toBeGreaterThan(1);
+    expect(await hexes(page)).not.toContain('#7a4fd6');
+    await expect(page.locator('#edNote')).toHaveText(`Erased ${n} pixels of #7a4fd6.`);
+    expect((await snap(page)).undo).toBe(undo + 1);
+    await page.keyboard.press('Control+z');
+    expect(await opaque(page)).toBe(POTION_CELLS);
+    expect(await hexes(page)).toContain('#7a4fd6');
+    await page.keyboard.press('Control+y');
+    expect(await opaque(page)).toBe(POTION_CELLS - n);
+  });
+
+  test('Erase color on an empty pixel changes nothing', async ({ page }) => {
+    await loadPotion(page);
+    await openEditor(page);
+    await page.locator('#editor [data-tool=eraseColor]').click();
+    const undo = (await snap(page)).undo;
+    await clickCell(page, 1, 8);
+    expect(await opaque(page)).toBe(POTION_CELLS);
+    expect((await snap(page)).undo).toBe(undo);
+    await expect(page.locator('#edNote')).toHaveCount(0);
+  });
+
+  test('X switches to Erase color, and choosing a color goes back to Paint', async ({ page }) => {
+    await loadPotion(page);
+    await openEditor(page);
+    await page.keyboard.press('x');
+    await expect(page.locator('#editor [data-tool=eraseColor]')).toHaveClass(/\bon\b/);
+    await chip(page, 'Image', '#2b2135').click();
+    await expect(page.locator('#editor [data-tool=paint]')).toHaveClass(/\bon\b/);
+  });
 });

@@ -55,14 +55,14 @@
 - Produces: `eraseColor(x: number, y: number): number` in `actions.svelte.ts` — empties every pixel of the color at cell (x, y) as one undo step, shows the note, returns how many were erased (0 changes nothing).
 - Buttons: `#editor [data-tool=eraseColor]`, `#phTool-eraseColor`.
 
-- [ ] **Step 1: Failing e2e tests.**
+- [x] **Step 1: Failing e2e tests.**
   - `editor.spec.ts`, "Erase color empties every pixel of the clicked color in one undo step": load the potion, open the editor, press `x` (the button is on), click cell (7, 9) (`#7a4fd6`). Then `#7a4fd6` is not in the palette, `opaque` dropped by n > 1, `#edNote` reads `Erased n pixels of #7a4fd6.`, undo count is +1. A click on the empty cell (1, 8) adds no undo step. Ctrl+Z brings back all 130 cells and the color; Ctrl+Y removes them again. Choosing an Image color chip switches to Paint.
   - `phone.spec.ts`, "Erase color empties every pixel of the tapped color, joined or not": paint red at (2, 2) and (10, 10), blue at (5, 5); tap `#phTool-eraseColor`, tap (2, 2): `opaque` is 1, one filled slot, one undo step; tap (5, 5): `opaque` is 0 with no errors; undo twice gives 3.
   - `phone.spec.ts`, "a pinch with Erase color on erases nothing": paint two cells, choose the tool, pinch with two fingers starting on a painted cell: zoom is above 1 and `opaque` is unchanged.
   - `phone.spec.ts`, "the tool row fits the screen": no button of `#phToolRow` reaches past the viewport's right edge.
-- [ ] **Step 2:** `npx playwright test -c packages/web editor phone -g "Erase color|tool row"` fails on the missing button.
-- [ ] **Step 3:** Implement `eraseColor`, the tool value, both buttons, the X key and the cursor. In `SourceCanvas`, a press with the tool on is remembered and the action runs on release (not on a cancelled pointer, not once a second finger has landed).
-- [ ] **Step 4:** Lay out the phone tool row for six buttons; check it by eye at 390 × 844.
-- [ ] **Step 5:** README: add Erase color and its shortcut to the Pixel editor paragraph and the tool to the Phone sketchpad one. Bump the version to 0.2.66.
-- [ ] **Step 6:** `npm test`, `npm run typecheck` and `npm run test:e2e` all pass.
-- [ ] **Step 7:** Commit `v0.2.66: Erase color tool (PC and phone)`.
+- [x] **Step 2:** `npx playwright test -c packages/web editor phone -g "Erase color|tool row"` fails on the missing button.
+- [x] **Step 3:** Implement `eraseColor`, the tool value, both buttons, the X key and the cursor. In `SourceCanvas`, a press with the tool on is remembered and the action runs on release (not on a cancelled pointer, not once a second finger has landed).
+- [x] **Step 4:** Lay out the phone tool row for six buttons; check it by eye at 390 × 844.
+- [x] **Step 5:** README: add Erase color and its shortcut to the Pixel editor paragraph and the tool to the Phone sketchpad one. Bump the version to 0.2.66.
+- [x] **Step 6:** `npm test`, `npm run typecheck` and `npm run test:e2e` all pass.
+- [x] **Step 7:** Commit `v0.2.66: Erase color tool (PC and phone)`.

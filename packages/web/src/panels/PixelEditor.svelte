@@ -19,9 +19,14 @@
   /** The brush color: it need not be in the image until a pixel is painted with it. */
   const cur = $derived(ui.sel && /^#[0-9a-f]{6}$/.test(ui.sel) ? ui.sel : (palette[0]?.hex ?? ''));
   // the tool buttons: Pick is the viewer's Select tool (drag pans, a click picks the color)
-  const tools = [['paint', 'paint', 'Paint', 'B'], ['erase', 'erase', 'Erase', 'E'], ['fill', 'fill', 'Fill', 'F'], ['pick', 'select', 'Pick', 'I']] as const;
+  const tools = [
+    ['paint', 'paint', 'Paint', 'B'], ['erase', 'erase', 'Erase', 'E'], ['eraseColor', 'eraseColor', 'Erase color', 'X'],
+    ['fill', 'fill', 'Fill', 'F'], ['pick', 'select', 'Pick', 'I'],
+  ] as const;
+  /** What a tool does, where its name does not say it all. */
+  const tips: Partial<Record<(typeof tools)[number][0], string>> = { eraseColor: 'click a pixel to erase every pixel of its color' };
 
-  /** Choosing a color means painting with it: Erase and Pick go back to Paint; Fill stays. */
+  /** Choosing a color means painting with it: Erase, Erase color and Pick go back to Paint; Fill stays. */
   function use(c: string) {
     setBrush(c);
     if (ui.tool !== 'fill') ui.tool = 'paint';
@@ -81,7 +86,7 @@
     <div class="edTools">
       <div class="lbl">Tool</div>
       {#each tools as [id, tool, label, key] (id)}
-        <button class="btn" class:on={ui.tool === tool} data-tool={id} title="{label} ({key})" onclick={() => (ui.tool = tool)}>{label}</button>
+        <button class="btn" class:on={ui.tool === tool} data-tool={id} title="{label} ({key}){tips[id] ? `: ${tips[id]}` : ''}" onclick={() => (ui.tool = tool)}>{label}</button>
       {/each}
       <div class="lbl">Brush</div>
       <div class="brushes">

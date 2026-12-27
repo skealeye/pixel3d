@@ -947,3 +947,72 @@ test.describe('phone fill and autosave', () => {
     expect((await snap(page)).undo).toBe(0);
   });
 });
+
+test.describe('phone erase color', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  /** A drawing of three pixels: red at (2, 2) and (10, 10), which do not touch, and blue at (5, 5). */
+  async function dots(page: Page) {
+    await page.goto('/?test');
+    await color(page, '#ff0000');
+    await page.locator('#phTool-paint').click();
+    await tap(page, 2, 2);
+    await tap(page, 10, 10);
+    await color(page, '#0000ff');
+    await page.locator('#phTool-paint').click();
+    await tap(page, 5, 5);
+    expect(await opaque(page)).toBe(3);
+  }
+
+  test('Erase color empties every pixel of the tapped color, joined or not, in one undo step', async ({ page }) => {
+    await dots(page);
+    const undo = (await snap(page)).undo;
+    await page.locator('#phTool-eraseColor').click();
+    await tap(page, 2, 2);
+    const s = await snap(page);
+    expect(s.grid!.opaque).toBe(1);
+    expect(s.grid!.palette.map((p) => p.hex)).toEqual(['#0000ff']);
+    expect(s.undo).toBe(undo + 1);
+    await page.locator('#phUndo').click();
+    expect(await opaque(page)).toBe(3);
+  });
+
+  test('Erase color on the only color left leaves an empty canvas', async ({ page }) => {
+    await dots(page);
+    await page.locator('#phTool-eraseColor').click();
+    await tap(page, 2, 2);
+    await tap(page, 5, 5);
+    expect(await opaque(page)).toBe(0);
+    await expect(page.locator('#phSlots .slot:not(.empty)')).toHaveCount(0);
+  });
+
+  test('a pinch with Erase color on zooms and erases nothing', async ({ page }) => {
+    await dots(page);
+    const undo = (await snap(page)).undo;
+    await page.locator('#phTool-eraseColor').click();
+    const touch = await fingers(page);
+    // both fingers start on red pixels
+    const from = [await cell(page, 2, 2), await cell(page, 10, 10)], to = [await cell(page, 0, 0), await cell(page, 20, 20)];
+    await touch('touchStart', from);
+    await slide(touch, from, to);
+    await touch('touchEnd');
+    const s = await snap(page);
+    expect(s.zoom).toBeGreaterThan(1);
+    expect(s.grid!.opaque).toBe(3);
+    expect(s.undo).toBe(undo);
+  });
+
+  test('the tool row with Erase color fits the screen, every label inside its button', async ({ page }) => {
+    await page.goto('/?test');
+    const boxes = await page.locator('#phToolRow .btn').evaluateAll((els) => els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left, right: r.right, cut: e.scrollWidth - e.clientWidth };
+    }));
+    expect(boxes).toHaveLength(6);
+    for (const b of boxes) {
+      expect(b.left).toBeGreaterThanOrEqual(0);
+      expect(b.right).toBeLessThanOrEqual(390);
+      expect(b.cut).toBeLessThanOrEqual(0);
+    }
+  });
+});

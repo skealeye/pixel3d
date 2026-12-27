@@ -1,5 +1,5 @@
 import { type Edit, type Settings } from '@pixel3d/core';
-import { PALETTE_MAX } from './brush';
+import { PALETTE_MAX, colorCells } from './brush';
 import { CANVAS_MAX, CANVAS_MIN, blankSource, cellsToCrop, computeGrid, type Source } from './pipeline';
 import { type Sketch } from './sketch';
 import { addEdits, app, change, recompute, stopPicking, toast, ui } from './state.svelte';
@@ -130,6 +130,21 @@ export function paintCells(cells: { x: number; y: number }[], push: boolean): nu
   if (isNew && edits.length && !app.source?.blank) edits.push({ kind: 'height', hex: hex!, h: app.settings.heights.h });
   if (isNew && edits.length) ui.newColor = false;
   return addEdits(edits, push);
+}
+
+/**
+ * Erase color: empty every pixel of the color at cell (x, y), wherever it is in the picture, as one undo step. The
+ * note says how many, since some may be off screen. Returns that count; an empty cell erases nothing.
+ */
+export function eraseColor(x: number, y: number): number {
+  const g = app.grid;
+  if (!g) return 0;
+  const cells = colorCells(g.cells, g.w, g.h, x, y);
+  if (!cells.length) return 0;
+  const hex = g.palette[g.cells[y * g.w + x]!]!.hex;
+  const n = addEdits(cells.map((c): Edit => ({ kind: 'paint', x: c.x, y: c.y, hex: null })));
+  if (n) toast(`Erased ${n} ${n === 1 ? 'pixel' : 'pixels'} of ${hex}.`);
+  return n;
 }
 
 /** Keep the largest piece and erase the rest, as one undo step. */
