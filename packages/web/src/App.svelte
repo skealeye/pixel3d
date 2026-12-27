@@ -67,7 +67,7 @@
   // the phone's drawing is kept in the browser's storage: saved a moment after each change, and when the page is hidden.
   // What is saved redraws the picture (one edit per filled pixel), not every stroke that led to it: the strokes of a
   // long session would outgrow the storage, and later changes would no longer be kept
-  /** The last save failed: said once, not after every stroke. */
+  /** The last save of a drawing failed: said once, not after every stroke, and not for an empty canvas (nothing to lose yet). */
   let unsaved = false;
   $effect(() => {
     const src = app.source, edits = app.edits, colors = app.settings.colors.max;
@@ -75,8 +75,9 @@
     const save = () => {
       const { width: w, height: h } = src.img;
       const ok = saveSketch({ v: 1, w, h, colors, edits: compactEdits(w, h, $state.snapshot(edits) as Edit[]) });
-      if (!ok && !unsaved) toast("This browser can't keep your drawing. Save PNG before you close the page.");
-      unsaved = !ok;
+      const lost = !ok && edits.length > 0;
+      if (lost && !unsaved) toast("This browser can't keep your drawing. Save PNG before you close the page.");
+      unsaved = lost;
     };
     const timer = setTimeout(save, 400);
     const hide = () => { if (document.visibilityState === 'hidden') { clearTimeout(timer); save(); } };

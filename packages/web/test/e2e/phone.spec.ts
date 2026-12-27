@@ -984,10 +984,13 @@ test.describe('phone autosave size', () => {
       };
     });
     await page.goto('/?test');
+    const toast = page.locator('.toast');
+    // nothing is said about an empty canvas: there is no drawing to lose yet
+    await page.waitForTimeout(900);
+    expect(await toast.textContent()).toBe('');
     await color(page, '#ff0000');
     await page.locator('#phTool-paint').click();
     await tap(page, 3, 4);
-    const toast = page.locator('.toast');
     await expect(toast).toHaveText("This browser can't keep your drawing. Save PNG before you close the page.");
     await expect(toast).toHaveClass(/\bshow\b/);
     // not again after every stroke
