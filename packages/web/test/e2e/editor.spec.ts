@@ -539,6 +539,52 @@ test.describe('pixel editor', () => {
     await expect(page.locator('#edNote')).toHaveCount(0);
   });
 
+  test('the Erase color note does not move the picture: a second click on the same spot erases nothing more', async ({ page }) => {
+    await page.goto('/?test');
+    await page.locator('#editPixels').click();
+    await page.locator('#edNew [data-size="32"]').click();
+    await chip(page, 'Common', '#d62828').click();
+    await clickCell(page, 5, 10);
+    // blue just above: where the same click would land if the note pushed the picture down
+    await chip(page, 'Common', '#1c6dd0').click();
+    await clickCell(page, 5, 9);
+    await page.locator('#editor [data-tool=eraseColor]').click();
+    const p = await cell(page, '#edSrc', 5, 10), box = await page.locator('#edSrc').boundingBox();
+    await page.mouse.click(p.x, p.y);
+    await expect(page.locator('#edNote')).toHaveText('Erased 1 pixel of #d62828.');
+    const undo = (await snap(page)).undo;
+    await page.mouse.click(p.x, p.y);
+    expect(await hexes(page)).toEqual(['#1c6dd0']);
+    expect((await snap(page)).undo).toBe(undo);
+    expect(await page.locator('#edSrc').boundingBox()).toEqual(box);
+  });
+
+  test('Esc while Erase color is pressed closes the editor and erases nothing', async ({ page }) => {
+    await loadPotion(page);
+    await openEditor(page);
+    await page.locator('#editor [data-tool=eraseColor]').click();
+    const p = await cell(page, '#edSrc', 7, 9);
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await page.keyboard.press('Escape');
+    await expect(ed(page)).toBeHidden();
+    await page.mouse.up();
+    expect(await opaque(page)).toBe(POTION_CELLS);
+  });
+
+  test('another tool chosen by key while Erase color is pressed erases nothing', async ({ page }) => {
+    await loadPotion(page);
+    await openEditor(page);
+    await page.locator('#editor [data-tool=eraseColor]').click();
+    const p = await cell(page, '#edSrc', 7, 9);
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await page.keyboard.press('b');
+    await page.mouse.up();
+    expect(await opaque(page)).toBe(POTION_CELLS);
+    await expect(page.locator('#editor [data-tool=paint]')).toHaveClass(/\bon\b/);
+  });
+
   test('X switches to Erase color, and choosing a color goes back to Paint', async ({ page }) => {
     await loadPotion(page);
     await openEditor(page);

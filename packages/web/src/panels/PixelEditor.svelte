@@ -78,10 +78,11 @@
     <h3>Pixel Editor</h3>
     <button class="btn icon" id="edUndo" title="Undo (Ctrl+Z)" disabled={!app.undo.length} onclick={undo}>↶</button>
     <button class="btn icon" id="edRedo" title="Redo (Ctrl+Y)" disabled={!app.redo.length} onclick={redo}>↷</button>
-    <span class="hint" style="margin:0 0 0 auto">Scroll to zoom, drag to pan with Pick</span>
+    <!-- in the header, not a row of its own: the picture must not move while a note comes and goes, or the next click lands on another pixel -->
+    {#if note}<span class="edNote" id="edNote" role="status">{note}</span>{/if}
+    <span class="hint">Scroll to zoom, drag to pan with Pick</span>
     <button class="btn primary" id="edDone" onclick={closeEditor}>Done</button>
   </header>
-  {#if note}<div class="edNote" id="edNote" role="status">{note}</div>{/if}
   <div class="edBody">
     <div class="edTools">
       <div class="lbl">Tool</div>

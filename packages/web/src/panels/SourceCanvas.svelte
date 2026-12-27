@@ -280,9 +280,11 @@
     const d = drag, s = sel;
     drag = null;
     sel = null;
-    // Erase color: every pixel of the color that was pressed (a cancelled press was never a tap)
+    // Erase color: every pixel of the color that was pressed. Not for a cancelled press (never a tap), and a tool key
+    // or Esc during the press backs out: the tool is then another one, or the canvas is gone from the screen (Esc
+    // hides the editor at once, the app hears of it a moment later, and the release still comes here)
     if (d?.kind === 'tap') {
-      if (e.type !== 'pointercancel') eraseColor(d.i, d.j);
+      if (e.type !== 'pointercancel' && ui.tool === 'eraseColor' && canvas.getClientRects().length) eraseColor(d.i, d.j);
       return;
     }
     // Select: a click without a drag picks the color under the pointer

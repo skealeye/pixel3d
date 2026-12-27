@@ -266,7 +266,9 @@ dialog.editor::backdrop { background: #0007; backdrop-filter: blur(6px); }
 #edCount { color: var(--muted); margin-left: 6px; }
 .slotMore { width: 26px; height: 26px; border-radius: 3px; padding: 0; cursor: pointer; background: none; border: 1px solid var(--line); color: var(--muted); font-size: 16px; line-height: 1; display: grid; place-items: center; box-shadow: none; }
 .slotMore:hover { border-color: var(--gold); color: var(--gold); }
-.edNote { padding: 6px 14px; background: #2a2a24; border-bottom: 1px solid var(--gold); color: var(--text); font-size: 12px; }
+/* the editor's note sits in its header, no taller than the buttons there, so showing it moves nothing; a long one is cut short */
+.edNote { flex: 0 1 auto; min-width: 0; margin-left: 8px; padding: 4px 10px; background: #2a2a24; border: 1px solid var(--gold); border-radius: var(--r-s); color: var(--text); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edHead .hint { flex: none; margin: 0 0 0 auto; white-space: nowrap; }
 
 /* phone sketchpad (phone/PhoneApp.svelte): it fills the screen instead of the PC grid */
 body.phone { display: block; }

@@ -977,6 +977,16 @@ test.describe('phone erase color', () => {
     expect(await opaque(page)).toBe(3);
   });
 
+  test('a one-finger tap with Erase color erases the color and says how many', async ({ page }) => {
+    await dots(page);
+    await page.locator('#phTool-eraseColor').click();
+    const touch = await fingers(page);
+    await touch('touchStart', [await cell(page, 2, 2)]);
+    await touch('touchEnd');
+    await expect.poll(() => opaque(page)).toBe(1);
+    await expect(page.locator('.toast')).toHaveText('Erased 2 pixels of #ff0000.');
+  });
+
   test('Erase color on the only color left leaves an empty canvas', async ({ page }) => {
     await dots(page);
     await page.locator('#phTool-eraseColor').click();
