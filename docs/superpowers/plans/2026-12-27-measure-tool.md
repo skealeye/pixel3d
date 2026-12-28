@@ -93,6 +93,6 @@ Each has a test in Task 2.
 
 **Files:** Modify `README.md`, `package.json`, `package-lock.json`
 
-- [ ] **Step 1:** README: one short paragraph on Measure where the preview's tools are described.
-- [ ] **Step 2:** Version 0.2.68 in `package.json` and both places at the top of `package-lock.json`.
-- [ ] **Step 3:** Run `npm test` and `npm run typecheck`. Expected: pass. Commit.
+- [x] **Step 1:** README: one short paragraph on Measure where the preview's tools are described.
+- [x] **Step 2:** Version 0.2.68 in `package.json` and both places at the top of `package-lock.json`.
+- [x] **Step 3:** Run `npm test` and `npm run typecheck`. Expected: pass. Commit.
