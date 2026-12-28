@@ -98,6 +98,21 @@ test.describe('a new version of the site', () => {
     expect((await log(page))!.reloads).toHaveLength(1);
   });
 
+  test('told of the new version and taken over at the same moment (two untouched tabs): one reload, counted once', async ({ page }) => {
+    await open(page);
+    await mark(page);
+    // the take-over arrives while this tab is still waiting to hear what the other tabs are doing; the reload it
+    // starts takes a moment, and what the page does in that moment still counts
+    await page.evaluate(() => {
+      const h = (window as unknown as { __pixel3d: { needRefresh(): void; takenOver(): void } }).__pixel3d;
+      h.needRefresh();
+      h.takenOver();
+    });
+    await reloaded(page);
+    expect((await log(page))!.reloads).toHaveLength(1);
+    await expect(notice(page)).toHaveCount(0);
+  });
+
   test('another tab took the new version: a started tab is not reloaded, it gets the notice, and Reload reloads at once', async ({ page }) => {
     await open(page);
     await page.mouse.click(4, 4);

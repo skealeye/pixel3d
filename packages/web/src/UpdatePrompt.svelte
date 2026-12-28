@@ -61,10 +61,11 @@
 
   /** A new version is ready and waits. */
   async function found() {
-    if (show || taking) return;
+    if (show || taking || replaced) return;
     const busy = await othersBusy();
-    // `started` is read after the wait: a press in the meantime counts
-    if (show || taking) return;
+    // `started` is read after the wait: a press in the meantime counts. So does a take-over by another tab: this
+    // tab is then reloading already, or has its notice, and must not count a second reload
+    if (show || taking || replaced) return;
     if (!free(busy)) { show = true; return; }
     taking = true;
     take();
