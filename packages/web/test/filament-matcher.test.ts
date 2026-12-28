@@ -120,8 +120,14 @@ describe('buy links', () => {
   });
   it('never gives two colors the same page as exact', () => {
     const exact = catalog.map((f: object) => FM.buyLink(f, {})).filter((b: { exact: boolean }) => b.exact).map((b: { url: string }) => b.url);
-    expect(exact.length).toBeGreaterThan(35);
+    expect(exact.length).toBeGreaterThan(95);
     expect(new Set(exact).size).toBe(exact.length);
+  });
+  it('reads every color of a saved store page, the first link of each', () => {
+    const v = (name: string, id: string, host = 'us.store.bambulab.com') => ({ '@type': 'Product', name, offers: { url: `https://${host}/products/pla-matte?id=${id}` } });
+    const page = `<script type="application/ld+json">{bad</script><script type="application/ld+json">${JSON.stringify([{ hasVariant: [v('PLA Matte - Charcoal (11101) / Refill / 1kg', '1'), v('PLA Matte - Charcoal (11101) / Filament with spool / 1kg', '2'), v('Fake (10200)', '3', 'store.bambulab.com.evil.com')] }])}</script>`;
+    expect(FM.linksFromStore(page)).toEqual({ 11101: 'https://us.store.bambulab.com/products/pla-matte?id=1' });
+    expect(FM.linksFromStore('<p>nothing</p>')).toEqual({});
   });
   it('uses your own link when there is one', () => expect(FM.buyLink(by('10100'), { 'b:10100': 'https://example.com/w' }).url).toBe('https://example.com/w'));
 });

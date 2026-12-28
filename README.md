@@ -54,6 +54,7 @@ Double-click `tools/filament-matcher.html`: one file, no install, works offline.
 closest Bambu Lab filaments for each color, what you already have, and links to buy the rest. My filaments keeps your spool
 counts, where each spool is, and other brands. It saves in the browser you open it in; use Back up to keep a copy in a file.
 After a Bambu Studio update, `node tools/update-filaments.mjs` refreshes the filament list from it.
+To make a material's Buy links open the exact color, save its Bambu store page (Ctrl+S) and drop the file on the tool.
 
 ## Commands
 

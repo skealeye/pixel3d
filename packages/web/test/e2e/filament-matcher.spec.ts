@@ -49,12 +49,18 @@ test('keeps spools, location and other brands across a reload; back up and resto
   await page.getByPlaceholder('Brand').fill('Inland');
   await page.getByPlaceholder('Material (PLA)').fill('PLA');
   await page.getByPlaceholder('Color name').fill('<b>Wood</b>');
-  await page.getByRole('button', { name: 'Add spool' }).click();
+  const form = page.locator('#custom');
+  await form.getByLabel('Color code').fill('#d2b48c');
+  await expect(form.getByLabel('Pick the color')).toHaveValue('#d2b48c');
+  await form.getByLabel('Spools').fill('4');
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await row(page, 'b:10200').getByRole('spinbutton').fill('3');
+  await row(page, 'b:10200').getByRole('spinbutton').blur();
   await row(page, 'b:10200').getByPlaceholder('Location').fill('Shelf 2');
   await row(page, 'b:10200').getByPlaceholder('Location').blur();
   await page.reload();
   await page.getByRole('tab', { name: 'My filaments' }).click();
-  await expect(page.getByText('3 spools, 2 filaments on hand')).toBeVisible();
+  await expect(page.getByText('7 spools, 2 filaments on hand')).toBeVisible();
   await expect(page.getByText('<b>Wood</b>')).toBeVisible();
   await expect(row(page, 'b:10200').getByPlaceholder('Location')).toHaveValue('Shelf 2');
 
@@ -63,9 +69,8 @@ test('keeps spools, location and other brands across a reload; back up and resto
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.locator('#restoreFile').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: saved });
-  await expect(page.getByText('3 spools, 2 filaments on hand')).toBeVisible();
-  await row(page, 'b:10200').getByRole('button', { name: 'One spool less' }).click();
-  await row(page, 'b:10200').getByRole('button', { name: 'One spool less' }).click();
+  await expect(page.getByText('7 spools, 2 filaments on hand')).toBeVisible();
+  for (let i = 0; i < 3; i++) await row(page, 'b:10200').getByRole('button', { name: 'One spool less' }).click();
   await expect(page.getByText('1 used up')).toBeVisible();
 });
 
@@ -88,4 +93,14 @@ test('saves your own buy link, and only a web address', async ({ page }) => {
   page.once('dialog', (d) => d.accept('https://example.com/black'));
   await black.getByRole('button', { name: 'Buy link for' }).click();
   await expect(black.getByRole('link')).toHaveAttribute('href', 'https://example.com/black');
+});
+
+test('takes the links of a whole material from a saved store page', async ({ page }) => {
+  const url = 'https://us.store.bambulab.com/products/pla-basic-filament?id=123';
+  const html = `<script type="application/ld+json">${JSON.stringify({ hasVariant: [{ name: 'PLA Basic - Black (10101) / Refill / 1kg', offers: { url } }] })}</script>`;
+  await page.locator('#file').setInputFiles({ name: 'PLA Basic.html', mimeType: 'text/html', buffer: Buffer.from(html) });
+  await expect(page.locator('#banner')).toContainText('Saved direct links for 1 color of PLA Basic');
+  await page.reload();
+  await page.getByRole('tab', { name: 'All filaments' }).click();
+  await expect(row(page, 'b:10101').getByRole('link')).toHaveAttribute('href', url);
 });

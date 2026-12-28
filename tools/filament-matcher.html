@@ -28,7 +28,7 @@ a { color: var(--go); }
 .sw.big { width: 56px; height: 56px; }
 .item { display: grid; grid-template-columns: auto 34px minmax(150px, 1fr) auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .item .side { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: flex-end; }
-.count { display: inline-flex; align-items: center; gap: 4px; } .count button { width: 32px; padding: 4px 0; } .count b { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+.count { display: inline-flex; align-items: center; gap: 4px; } .count button { width: 32px; padding: 4px 0; } .count input, .stock .count input, #custom .qty { width: 62px; padding: 4px; text-align: center; }
 .stock .item { grid-template-columns: 34px minmax(150px, 1fr) auto; }
 .stock input { width: 130px; padding: 3px 8px; }
 details summary { cursor: pointer; } .types { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; } .types label { white-space: nowrap; }
@@ -496,28 +496,57 @@ const FM = (() => {
   /** The store's page for each material. */
   const PAGE = { 'PLA Basic': 'pla-basic-filament', 'PLA Matte': 'pla-matte', 'PLA Silk+': 'pla-silk-upgrade', 'PLA Tough+': 'pla-tough-upgrade', 'PLA Wood': 'pla-wood',
     'PLA Sparkle': 'pla-sparkle', 'PLA Metal': 'pla-metal', 'PLA Galaxy': 'pla-galaxy', 'PLA Glow': 'pla-glow', 'PLA Marble': 'pla-marble', 'PLA-CF': 'pla-cf', 'PETG HF': 'petg-hf',
-    'PETG Translucent': 'petg-translucent', 'PETG-CF': 'petg-cf', 'TPU 95A HF': 'tpu-95a-hf', 'TPU for AMS': 'tpu-for-ams', PC: 'pc-filament', 'PAHT-CF': 'paht-cf', 'PET-CF': 'pet-cf' };
-  /** Order code to the store's own number for that color (page?id=number). Bambu's table does not hold these; most are from the links on filamentcolors.xyz. */
+    'PETG Translucent': 'petg-translucent', 'PETG-CF': 'petg-cf', 'TPU 95A HF': 'tpu-95a-hf', 'TPU for AMS': 'tpu-for-ams', PC: 'pc-filament', 'PAHT-CF': 'paht-cf', 'PET-CF': 'pet-cf',
+    ABS: 'abs-filament', 'ABS-GF': 'abs-gf', ASA: 'asa-filament', 'ASA Aero': 'asa-aero', 'ASA-CF': 'asa-cf', 'PA6-CF': 'pa6-cf', 'PA6-GF': 'pa6-gf', 'PC FR': 'pc-fr', 'PETG Basic': 'petg-basic',
+    'PETG Matte': 'petg-matte', 'PLA Pure': 'pla-pure', 'PLA Translucent': 'pla-translucent', 'PPA-CF': 'ppa-cf', PVA: 'pva', 'Support for ABS': 'support-for-abs', 'Support for PLA': 'support-for-pla-new',
+    'Support for PLA/PETG': 'support-for-pla-petg', 'TPU 85A': 'tpu-85a-tpu-90a', 'TPU 90A': 'tpu-85a-tpu-90a' };
+  /** Order code to the store's own number for that color (page?id=number). Bambu's table does not hold these: they are read from the store's pages, and for materials not read yet from the links on filamentcolors.xyz. */
   const STORE_ID = {
-    10100: '40475106640008', 10103: '41211562819720', 10105: '42844629008520', 10200: '40475107000456', 10205: '43045591679112',
-    10300: '41201516118152', 10402: '43045596233864', 10502: '41884193030280', 10602: '40475106869384', 10700: '41884191752328',
-    10800: '40475106967688', 11101: '40489681944712', 11102: '40489681813640', 11103: '43292383936648', 11200: '40489682043016',
-    11201: '40489681879176', 11203: '43292384133256', 11204: '43292383969416', 11400: '40489681911944', 11500: '40489681977480',
-    11501: '41884210233480', 11600: '40489682141320', 11601: '40489682075784', 11700: '40489682108552', 11800: '40489682010248',
-    12301: '624483921975980056', 13100: '41150855610504', 13200: '41002885382280', 13204: '43075831988360', 13501: '41002885349512',
-    13504: '41834260103304', 13600: '41002951770248', 13604: '43128679628936', 14100: '41003202248840', 14101: '41145212108936',
-    31700: '41230657945736', 32300: '42720026656904', 32600: '42720023445640', 33100: '42735939846280', 33101: '42735939780744',
-    33200: '42735939584136', 33300: '42735939387528', 33400: '654943233990885377', 51400: '41469410574472', 53100: '43059884720264',
-    53101: '43059884785800', 53102: '43059884753032',
+    10100: '40475106640008', 10103: '41211562819720', 10104: '42844628975752', 10105: '42844629008520', 10200: '40475107000456',
+    10201: '40475106771080', 10205: '43045591679112', 10300: '40475106672776', 10301: '43045599543432', 10400: '40475106836616',
+    10401: '41884191195272', 10402: '43045596233864', 10502: '41884193030280', 10503: '43045598167176', 10602: '40475106869384',
+    10700: '41884191752328', 10800: '40475106967688', 11101: '40489681944712', 11102: '40489681813640', 11103: '43292383936648',
+    11200: '40489682043016', 11201: '40489681879176', 11203: '43292384133256', 11204: '43292383969416', 11400: '40489681911944',
+    11500: '40489681977480', 11501: '41884210233480', 11600: '40489682141320', 11601: '40489682075784', 11700: '40489682108552',
+    11800: '40489682010248', 12301: '624483921975980056', 13100: '41150855610504', 13200: '41002885382280', 13204: '43075831988360',
+    13501: '41002885349512', 13504: '41834260103304', 13600: '41002951770248', 13604: '43128679628936', 14100: '41003202248840',
+    14101: '41145212108936', 30105: '703099511296864269', 30106: '703099511296864281', 30107: '703099511296864293', 30108: '738167451007287344',
+    30201: '703099511296864305', 30301: '738167451007287296', 30402: '703099511296864317', 30403: '738167451007287332', 30502: '738167451007287308',
+    30503: '738167451007287356', 30603: '703099511296864329', 30604: '738167451007287320', 30800: '703099511296864341', 31100: '41065287811208',
+    31101: '41392116465800', 31200: '41230657978504', 31500: '41230658044040', 31600: '41230658011272', 31700: '41230657945736',
+    32300: '42720026656904', 32600: '42720023445640', 35100: '773790146574200846', 35101: '773790146574200858', 35102: '773790146574200882',
+    35500: '773790146574200870', 35501: '773790146574200930', 35600: '773790146574200906', 35700: '773790146574200894', 35702: '773790146574200918',
+    40100: '40475105493128', 40101: '40475105460360', 40102: '42851556556936', 40200: '40475105525896', 40300: '42512931750024',
+    40402: '42720059097224', 40500: '42512928833672', 40502: '42720053952648', 40600: '40475105591432', 40601: '42720053362824',
+    40602: '42720052707464', 41100: '42166898327688', 41101: '42166898393224', 41102: '42166898360456', 41200: '42166898229384',
+    41300: '42166898163848', 41600: '42414474821768', 45100: '41227780849800', 45101: '41227780817032', 45102: '41227780882568',
+    45200: '41227780718728', 45500: '41227780751496', 45600: '41227780784264', 46100: '42102807494792', 46101: '809561747903029250',
+    51400: '41469410574472', 53100: '43059884720264', 53101: '43059884785800', 53102: '43059884753032', 60100: '40741214650504',
+    60101: '41135409528968', 60102: '40741214617736', 60103: '41135409496200', 63100: '43160588058760', 63101: '43160587993224',
+    63102: '43160588025992', 70100: '41009510711432', 71100: '41090354348168', 72100: '41270316564616', 72102: '41924135878792',
+    72103: '41924135911560', 72104: '41924135944328', 72200: '41924135747720', 72600: '41924135714952',
   };
   /** Where to buy a filament. exact: that color's own page; otherwise the material's page, or a web search. */
   function buyLink(f, links) {
-    const own = link(links[f.id] ?? ''), page = f.brand === 'Bambu Lab' && Object.hasOwn(PAGE, f.type) && STORE + PAGE[f.type];
+    const own = link(links[f.id] ?? ''), page = f.brand === 'Bambu Lab' && Object.hasOwn(PAGE, f.type) && STORE + (f.type === 'PLA Basic' && f.hex.length > 1 ? 'pla-basic-gradient' : PAGE[f.type]);
     if (own) return { url: own, exact: true, text: 'Buy' };
     if (page && STORE_ID[f.code]) return { url: `${page}?id=${STORE_ID[f.code]}`, exact: true, text: 'Buy' };
     if (page) return { url: page, exact: false, text: 'Buy (choose color)' };
     const q = f.brand === 'Bambu Lab' ? `site:us.store.bambulab.com ${f.type} ${f.name} ${f.code}` : `buy ${f.brand} ${f.type} ${f.name} filament`;
     return { url: 'https://www.google.com/search?q=' + encodeURIComponent(q), exact: false, text: 'Search to buy' };
+  }
+
+  /** Order code to buy link, from a saved page of Bambu's store: the page lists every color it sells with its link. */
+  function linksFromStore(html) {
+    const found = {};
+    const walk = (o) => {
+      if (!o || typeof o !== 'object') return;
+      const code = typeof o.name === 'string' && /\((\d{5})\)/.exec(o.name)?.[1], url = link(o.offers?.url ?? '');
+      if (code && /^https:\/\/([a-z]+\.)?store\.bambulab\.com\//.test(url)) found[code] ??= url; // the first of a color is the one its page opens on
+      Object.values(o).forEach(walk);
+    };
+    for (const [, json] of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) { try { walk(JSON.parse(json)); } catch { /* not a product list */ } }
+    return found;
   }
 
   /** Saved data or a backup file, checked field by field; throws when it is not one of ours. */
@@ -537,7 +566,7 @@ const FM = (() => {
   }
   const toSaved = ({ items, links }) => JSON.stringify({ app: 'filament-matcher', version: 1, items, links }, null, 1);
 
-  return { hexOf, lab, deltaE, distance, closeness, fromCatalog, matchable, match, colors3mf, colorsPicture, link, buyLink, parseSaved, toSaved };
+  return { hexOf, lab, deltaE, distance, closeness, fromCatalog, matchable, match, colors3mf, colorsPicture, link, buyLink, linksFromStore, parseSaved, toSaved };
 })();
 </script>
 
@@ -602,13 +631,20 @@ function counter(f) {
   const i = item(f.id);
   if (!i) return el('button', { onclick: () => setCount(f, 1), 'aria-label': `+ Have it: ${label(f)}` }, '+ Have it');
   return el('span', { class: 'count' }, el('button', { onclick: () => setCount(f, i.count - 1), disabled: i.count === 0, 'aria-label': `One spool less of ${label(f)}` }, '−'),
-    el('b', { class: i.count ? 'have' : 'warn', title: 'spools on hand' }, String(i.count)), el('button', { onclick: () => setCount(f, i.count + 1), 'aria-label': `One spool more of ${label(f)}` }, '+'));
+    el('input', { type: 'number', min: '0', max: '999', value: String(i.count), class: i.count ? 'have' : 'warn', 'aria-label': `Spools of ${label(f)}`, onchange: (e) => setCount(f, Math.floor(Number(e.target.value)) || 0) }), el('button', { onclick: () => setCount(f, i.count + 1), 'aria-label': `One spool more of ${label(f)}` }, '+'));
 }
 
 async function open(file) {
   say('');
   try {
     let found;
+    if (/\.html?$/i.test(file.name)) {
+      const links = Object.entries(FM.linksFromStore(await file.text())).filter(([code]) => byId.has('b:' + code));
+      if (!links.length) throw new Error('This page lists no Bambu filament colors. Open a filament on the Bambu store, press Ctrl+S, and drop the saved page here.');
+      for (const [code, url] of links) data.links['b:' + code] = url;
+      save(); draw();
+      return say(`Saved direct links for ${plural(links.length, 'color')} of ${[...new Set(links.map(([code]) => byId.get('b:' + code).type))].join(', ')}.`);
+    }
     if (/\.3mf$/i.test(file.name)) {
       found = await FM.colors3mf(await file.arrayBuffer());
       if (!found.length) throw new Error('This 3MF names no colors. In pixel3d, export 3MF with Slicer set to Bambu Studio, OrcaSlicer or Other.');
@@ -629,7 +665,7 @@ const matchesFor = (hex) => FM.match(hex, everything(), { types, mode, n, stock:
 const picked = (hex, list) => list.find((m) => m.f.id === picks.get(hex)) ?? list[0];
 
 function viewMatch() {
-  const file = el('input', { type: 'file', accept: '.3mf,image/*', hidden: true, id: 'file', onchange: (e) => { if (e.target.files[0]) open(e.target.files[0]); } });
+  const file = el('input', { type: 'file', accept: '.3mf,image/*,.html,.htm', hidden: true, id: 'file', onchange: (e) => { if (e.target.files[0]) open(e.target.files[0]); } });
   const typed = el('input', { id: 'typed', placeholder: '#c12e1f', size: 9, 'aria-label': 'Color code' }), picker = el('input', { type: 'color', value: '#c12e1f', 'aria-label': 'Pick a color', oninput: () => { typed.value = picker.value; } });
   const add = (e) => {
     e.preventDefault();
@@ -671,20 +707,25 @@ function summary(chosen) {
 function viewMine() {
   const items = [...data.items].sort((a, b) => a.brand.localeCompare(b.brand) || a.type.localeCompare(b.type) || a.name.localeCompare(b.name)), out = items.filter((i) => !i.count);
   const field = (i, key, text) => el('input', { value: i[key], placeholder: text, 'aria-label': `${text} of ${label(i)}`, maxlength: '500', onchange: (e) => { i[key] = e.target.value.trim(); save(); } });
-  const f = { brand: el('input', { placeholder: 'Brand', required: true }), type: el('input', { placeholder: 'Material (PLA)', required: true }), name: el('input', { placeholder: 'Color name', required: true }), hex: el('input', { type: 'color', value: '#d2b48c', 'aria-label': 'Color' }), url: el('input', { placeholder: 'Buy link (optional)' }) };
+  const f = { brand: el('input', { placeholder: 'Brand', required: true }), type: el('input', { placeholder: 'Material (PLA)', required: true }), name: el('input', { placeholder: 'Color name', required: true }), hex: el('input', { placeholder: '#d2b48c', size: 9, required: true, 'aria-label': 'Color code', oninput: () => { const h = FM.hexOf(f.hex.value); if (h) f.pick.value = h; } }),
+    pick: el('input', { type: 'color', value: '#808080', 'aria-label': 'Pick the color', oninput: () => { f.hex.value = f.pick.value; } }), qty: el('input', { type: 'number', min: '1', max: '999', value: '1', class: 'qty', required: true, 'aria-label': 'Spools' }), url: el('input', { placeholder: 'Buy link (optional)' }) };
   return [
     el('div', { class: 'card row' }, el('b', {}, `${plural(items.reduce((s, i) => s + i.count, 0), 'spool')}, ${plural(items.length - out.length, 'filament')} on hand`), out.length > 0 && el('span', { class: 'warn' }, `${out.length} used up`)),
     !items.length && el('div', { class: 'empty' }, 'Nothing here yet. Find your spools under All filaments and press + Have it.'),
     items.length > 0 && el('div', { class: 'card stock' }, items.map((i) => el('div', { class: 'item', 'data-id': i.id }, swatch(i.hex), about(i, i.count ? '' : el('b', { class: 'warn' }, ' · used up')),
-      el('div', { class: 'side' }, field(i, 'location', 'Location'), field(i, 'notes', 'Notes'), counter(i), buy(i),
+      el('div', { class: 'side' }, !byId.has(i.id) && el('input', { type: 'color', value: i.hex[0], title: 'Change the color used for matching', 'aria-label': `Color of ${label(i)}`, style: 'width:44px', onchange: (e) => { i.hex = [e.target.value]; save(); draw(); } }), field(i, 'location', 'Location'), field(i, 'notes', 'Notes'), counter(i), buy(i),
         el('button', { 'aria-label': `Remove ${label(i)}`, onclick: () => { if (!confirm(`Remove ${label(i)} from your filaments?`)) return; data.items = data.items.filter((x) => x !== i); if (!byId.has(i.id)) delete data.links[i.id]; save(); draw(); } }, 'Remove'))))),
     el('form', { class: 'card', id: 'custom', onsubmit: (e) => {
       e.preventDefault();
       if (f.url.value.trim() && !FM.link(f.url.value)) return say('That buy link is not a web address. It must start with https://');
+      const hex = FM.hexOf(f.hex.value);
+      if (!hex) return say('Type a color code like #d2b48c, or pick the color.');
       const id = 'c:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       if (f.url.value.trim()) data.links[id] = FM.link(f.url.value);
-      say(''); setCount({ id, brand: f.brand.value.trim(), type: f.type.value.trim(), name: f.name.value.trim(), code: '', hex: [f.hex.value], clear: false }, 1);
-    } }, el('h2', {}, 'Add another brand'), el('div', { class: 'row', style: 'margin-top:8px' }, f.brand, f.type, f.name, f.hex, f.url, el('button', { class: 'main' }, 'Add spool'))),
+      say(''); setCount({ id, brand: f.brand.value.trim(), type: f.type.value.trim(), name: f.name.value.trim(), code: '', hex: [hex], clear: false }, Math.floor(Number(f.qty.value)) || 1);
+    } }, el('h2', {}, 'Add another brand'), el('div', { class: 'row', style: 'margin-top:8px' }, f.brand, f.type, f.name, f.pick, f.hex, window.EyeDropper && el('button', { type: 'button', onclick: async () => { try { f.pick.value = f.hex.value = FM.hexOf((await new EyeDropper().open()).sRGBHex) ?? f.hex.value; } catch { /* cancelled */ } } }, 'Pick from screen'),
+        el('label', {}, 'Spools ', f.qty), f.url, el('button', { class: 'main' }, 'Add')),
+      el('p', { class: 'dim' }, 'Matching uses this color, so get it as close as you can. Best: the color code the maker publishes. Next best: Pick from screen on the maker\'s product photo, on an evenly lit part. A photo you took yourself is the least reliable.')),
   ];
 }
 
@@ -696,7 +737,10 @@ function viewAll() {
     list.replaceChildren(el('div', { class: 'dim', id: 'hits' }, `${hits.length} Bambu Lab filaments`), ...hits.map((f) => el('div', { class: 'item', 'data-id': f.id }, swatch(f.hex), about(f), el('div', { class: 'side' }, counter(f), buy(f)))));
   };
   fill();
-  return [el('div', { class: 'card row' }, el('input', { id: 'find', type: 'search', placeholder: 'Name, code or material', value: find, 'aria-label': 'Find a filament', oninput: (e) => { find = e.target.value; fill(); } }),
+  const missing = new Set(catalog.filter((f) => !FM.buyLink(f, data.links).exact).map((f) => f.id));
+  return [el('details', { class: 'card' }, el('summary', {}, `Buy links: ${catalog.length - missing.size} of ${catalog.length} go straight to the color`),
+    el('p', {}, 'To add a whole material at once: open it on the Bambu store with "Buy (choose color)", press Ctrl+S to save the page, then drop the saved .html file anywhere on this page.')),
+    el('div', { class: 'card row' }, el('input', { id: 'find', type: 'search', placeholder: 'Name, code or material', value: find, 'aria-label': 'Find a filament', oninput: (e) => { find = e.target.value; fill(); } }),
     el('select', { 'aria-label': 'Material', onchange: (e) => { findType = e.target.value; fill(); } }, el('option', { value: '' }, 'All materials'), [...new Set(catalog.map((f) => f.type))].map((t) => el('option', { value: t, selected: t === findType }, t)))), list];
 }
 
