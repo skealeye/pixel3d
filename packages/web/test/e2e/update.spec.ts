@@ -1,0 +1,162 @@
+import { readFileSync } from 'node:fs';
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * A new version of the site: the page takes it by itself when nothing is under way, and asks otherwise. The dev
+ * server has no service worker, so the test hook says "a new version is ready" and counts how often the page took it.
+ */
+const pkg = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8')) as { version: string };
+const KEY = 'px3d.update';
+
+interface Hook { needRefresh(): void; updateState(): { applied: number; started: boolean } }
+const hook = (page: Page) => page.waitForFunction(() => !!(window as unknown as { __pixel3d?: Partial<Hook> }).__pixel3d?.updateState);
+const state = (page: Page) => page.evaluate(() => (window as unknown as { __pixel3d: Hook }).__pixel3d.updateState());
+const newVersion = (page: Page) => page.evaluate(() => (window as unknown as { __pixel3d: Hook }).__pixel3d.needRefresh());
+const log = (page: Page) => page.evaluate((k) => JSON.parse(sessionStorage.getItem(k) ?? 'null') as { from: string | null; reloads: number[] } | null, KEY);
+const notice = (page: Page) => page.locator('#updateToast');
+/** The ordinary toast (the update notice borrows its look). */
+const toastOf = (page: Page) => page.locator('.toast:not(.update)');
+
+async function open(page: Page) {
+  await page.goto('/?test');
+  await hook(page);
+}
+
+/** The ways a user starts doing something in the page. */
+const STARTS: [string, (page: Page) => Promise<unknown>][] = [
+  ['a click', (page) => page.mouse.click(4, 4)],
+  ['a key', (page) => page.keyboard.press('Shift')],
+  ['a paste', (page) => page.dispatchEvent('body', 'paste')],
+  ['a file dragged over the page', (page) => page.dispatchEvent('body', 'dragenter')],
+];
+
+test.describe('a new version of the site', () => {
+  test('found before you have done anything, it is taken at once, without asking', async ({ page }) => {
+    await open(page);
+    expect(await state(page)).toEqual({ applied: 0, started: false });
+    await newVersion(page);
+    await expect.poll(async () => (await state(page)).applied).toBe(1);
+    await expect(notice(page)).toHaveCount(0);
+    // the tab remembers that it reloaded itself, and from which version
+    const l = (await log(page))!;
+    expect(l.from).toBe(pkg.version);
+    expect(l.reloads).toHaveLength(1);
+    expect(Math.abs(Date.now() - l.reloads[0]!)).toBeLessThan(30_000);
+  });
+
+  for (const [name, start] of STARTS) {
+    test(`once you have started (${name}), it asks instead of reloading`, async ({ page }) => {
+      await open(page);
+      await start(page);
+      expect((await state(page)).started).toBe(true);
+      await newVersion(page);
+      await expect(notice(page)).toContainText('A new version is ready.');
+      await expect(page.locator('#updateReload')).toHaveText('Reload');
+      expect((await state(page)).applied).toBe(0);
+      expect(await log(page)).toBeNull();
+    });
+  }
+
+  test('Reload on the notice takes it', async ({ page }) => {
+    await open(page);
+    await page.mouse.click(4, 4);
+    await newVersion(page);
+    await page.locator('#updateReload').click();
+    expect((await state(page)).applied).toBe(1);
+    // which version it came from is kept for the note after the reload; a reload you asked for is not counted
+    expect(await log(page)).toEqual({ from: pkg.version, reloads: [] });
+  });
+
+  test('another tab that has been started is not reloaded from under you: the new tab asks', async ({ context }) => {
+    const a = await context.newPage(), b = await context.newPage();
+    await open(a);
+    await open(b);
+    await a.mouse.click(4, 4);
+    // the started tab says so through a lock the other tabs can see
+    await expect.poll(() => a.evaluate(async () => (await navigator.locks.query()).held!.map((l) => l.name))).toContain('px3d.busy');
+    await newVersion(b);
+    await expect(notice(b)).toContainText('A new version is ready.');
+    expect((await state(b)).applied).toBe(0);
+    expect(await log(b)).toBeNull();
+  });
+
+  test('two tabs, neither started: the new version is taken', async ({ context }) => {
+    const a = await context.newPage(), b = await context.newPage();
+    await open(a);
+    await open(b);
+    await newVersion(b);
+    await expect.poll(async () => (await state(b)).applied).toBe(1);
+    await expect(notice(b)).toHaveCount(0);
+  });
+
+  test('after three reloads of its own in a minute it stops and asks', async ({ page }) => {
+    await open(page);
+    await page.evaluate((k) => sessionStorage.setItem(k, JSON.stringify({ from: null, reloads: [Date.now() - 3000, Date.now() - 2000, Date.now() - 1000] })), KEY);
+    await newVersion(page);
+    await expect(notice(page)).toContainText('A new version is ready.');
+    expect((await state(page)).applied).toBe(0);
+  });
+
+  test('reloads of its own from more than a minute ago no longer count', async ({ page }) => {
+    await open(page);
+    await page.evaluate((k) => sessionStorage.setItem(k, JSON.stringify({ from: null, reloads: [1, 2, Date.now() - 61_000] })), KEY);
+    await newVersion(page);
+    await expect.poll(async () => (await state(page)).applied).toBe(1);
+    expect((await log(page))!.reloads).toHaveLength(1);
+  });
+
+  test('where the browser will not keep the count, it asks: it could not tell a loop', async ({ page }) => {
+    await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error('storage is blocked'); }; });
+    await open(page);
+    await newVersion(page);
+    await expect(notice(page)).toContainText('A new version is ready.');
+    expect((await state(page)).applied).toBe(0);
+  });
+
+  test('where the browser cannot say what other tabs are doing, it asks', async ({ page }) => {
+    await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined }); });
+    await open(page);
+    await newVersion(page);
+    await expect(notice(page)).toContainText('A new version is ready.');
+    expect((await state(page)).applied).toBe(0);
+    // and a start in such a browser is no error
+    await page.mouse.click(4, 4);
+    expect((await state(page)).started).toBe(true);
+  });
+
+  test('if the page is still there a while after taking it, the notice shows after all', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await newVersion(page);
+    await expect.poll(async () => (await state(page)).applied).toBe(1);
+    await page.clock.fastForward(7000);
+    await expect(notice(page)).toHaveCount(0);
+    await page.clock.fastForward(2000);
+    await expect(notice(page)).toContainText('A new version is ready.');
+  });
+
+  test('after it has updated, the page says which version it is now, once', async ({ page }) => {
+    await open(page);
+    await expect(toastOf(page)).toHaveText('');
+    await page.evaluate((k) => sessionStorage.setItem(k, JSON.stringify({ from: '0.0.1', reloads: [Date.now()] })), KEY);
+    await page.reload();
+    await expect(toastOf(page)).toHaveText(`Updated to version ${pkg.version}.`);
+    await expect(toastOf(page)).toHaveClass(/\bshow\b/);
+    // the mark is gone, the count stays
+    const l = (await log(page))!;
+    expect(l.from).toBeNull();
+    expect(l.reloads).toHaveLength(1);
+    await page.reload();
+    await hook(page);
+    await expect(toastOf(page)).toHaveText('');
+  });
+
+  test('a reload that brought no new version says nothing', async ({ page }) => {
+    await open(page);
+    await page.evaluate(([k, v]) => sessionStorage.setItem(k!, JSON.stringify({ from: v, reloads: [Date.now()] })), [KEY, pkg.version]);
+    await page.reload();
+    await hook(page);
+    await expect(toastOf(page)).toHaveText('');
+    expect((await log(page))!.from).toBeNull();
+  });
+});

@@ -8,6 +8,8 @@
 /** The page reloads itself for a new version at most this often within `RELOAD_WINDOW_MS`; after that it asks. */
 export const MAX_RELOADS = 3;
 export const RELOAD_WINDOW_MS = 60_000;
+/** The reload follows a moment after the page takes a new version. If the page is still there after this long, ms, the notice shows after all. */
+export const STUCK_MS = 8000;
 /** `sessionStorage`: this tab's `UpdateLog`. */
 export const LOG_KEY = 'px3d.update';
 /** A Web Lock (shared) every tab of the site holds once the user has started in it. */

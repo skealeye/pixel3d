@@ -60,15 +60,15 @@ platform default in `vite.config.ts`.
 
 **Interfaces:** consumes Task 1. Test hook: `needRefresh(): void` (as now) and `update(): { applied: number; started: boolean }`.
 
-- [ ] Write the failing e2e tests (`?test`, dev server):
+- [x] Write the failing e2e tests (`?test`, dev server):
   1. untouched page + `needRefresh()` → no notice, `applied` 1, the log holds one reload and `from` = this version
   2. after a click, after a key, after a file is dragged in: `needRefresh()` → notice, `applied` 0; Reload → `applied` 1
   3. two pages in one context: A clicked, B untouched → B asks; A untouched → B applies
   4. log seeded with 3 reloads in the last minute → asks
   5. log seeded with `from: '0.0.1'` → toast `Updated to version <this>.`, once; `from` = this version → no toast
-- [ ] Run them: they fail for the missing behavior (1, 3b, 5).
-- [ ] Implement in `UpdatePrompt.svelte`.
-- [ ] Run the new spec, then `npm test`, `npm run typecheck`, `npm run test:e2e`. Commit.
+- [x] Run them: they fail for the missing behavior (1, 3b, 5).
+- [x] Implement in `UpdatePrompt.svelte`.
+- [x] Run the new spec, then `npm test`, `npm run typecheck`, `npm run test:e2e`. Commit.
 
 ### Task 3: Local port, README, version
 

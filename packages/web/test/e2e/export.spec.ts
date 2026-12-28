@@ -359,14 +359,6 @@ test.describe('export', () => {
     expect((await exportFile(page)).suggestedFilename()).toBe('potion.3mf');
   });
 
-  test('a new version offers Reload (PWA prompt)', async ({ page }) => {
-    await page.goto('/?test');
-    await expect(page.locator('#updateToast')).toHaveCount(0);
-    await page.evaluate(() => (window as unknown as { __pixel3d: { needRefresh(): void } }).__pixel3d.needRefresh());
-    await expect(page.locator('#updateToast')).toContainText('A new version is ready.');
-    await expect(page.locator('#updateReload')).toHaveText('Reload');
-  });
-
   test('Export is disabled until an image is open', async ({ page }) => {
     await page.goto('/?test');
     await expect(page.locator('#exportBtn')).toBeDisabled();
