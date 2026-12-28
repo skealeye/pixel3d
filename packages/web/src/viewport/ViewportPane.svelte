@@ -9,7 +9,7 @@
   import { ModelBuilder } from './modelBuilder';
   import { canPreview, loadShapes, previewOf } from './previewMesh';
   import { artFrame, handlesOf, modelToAnchor } from './handles';
-  import { TAP_PX, span, spanText, type Vec3 } from './measure';
+  import { Pace, TAP_PX, span, spanText, type Vec3 } from './measure';
   import { register } from '../hook';
 
   let main: HTMLElement;
@@ -55,6 +55,8 @@
   let hover = $state.raw<Vec3 | null>(null);
   /** Bumped after every frame drawn while measuring: the dots, the line and the readout follow the camera. */
   let frames = $state(0);
+  /** For the e2e checks: how many core models have been shown, and how many times the hover dot has been worked out. */
+  let models = 0, picks = 0;
   const measured = $derived(ends.length === 2 ? span(ends[0]!, ends[1]!) : null);
   const readout = $derived(measured ? spanText(measured, unit) : null);
   /** What is laid over the canvas while measuring, in its pixels: the dots, the hover dot, the line and the readout's place. */
@@ -82,6 +84,21 @@
   function clearMeasure() {
     if (ends.length) ends = [];
     hover = null;
+  }
+  /** Bumped when the picture's content changes: with the build settings it names what a preview or a model was made from. */
+  let gridVersion = 0;
+  /** What the newest build was asked for, and what the view shows now ('' for nothing). */
+  let asked = '', showing = '';
+  /**
+   * The view shows something else: a measurement belongs to what it was taken on, so it goes. A setting the fast
+   * preview cannot show (a clicker, the inside, a keychain) leaves the old model up, and clickable, until the new one
+   * is built: the measurement goes when that arrives, not when the setting changed. A model that replaces the preview
+   * of the same thing is no change.
+   */
+  function nowShowing(what: string) {
+    if (what === showing) return;
+    showing = what;
+    untrack(clearMeasure);
   }
   /**
    * Stray pixels (every piece but the largest) and corner-only contacts, for the note. Not on a clicker: its backing
@@ -137,6 +154,8 @@
     builder = new ModelBuilder(
       (model) => {
         v.setModel(model, { row: rowMm, switches: scheduledSwitches }); size = v.size; buildError = null;
+        models++;
+        nowShowing(asked);
         printed = model.clicker ? model.size : null;
         if (fitOnModel) { fitOnModel = false; v.fitView(); }
         warnings = model.warnings.filter((w) => !/ magnet needs about /.test(w));
@@ -152,7 +171,8 @@
         shown: v.shown, cut: ui.cut, grid: { ...ui.grid }, renders: v.renders, size: v.size, buildError, ...v.stats(), highlight: v.highlight(), xray: v.xrayInfo(),
         bounds: v.bounds(), ndc: v.boundsNdc(), handles: v.handleScreen(), gridStep: v.gridStep, clicker: v.clicker(), camera: v.cameraAt(), parts: v.partNames(),
         // the Measure tool: its points and hover dot in world space, and the distance, mm
-        measure: { on: ui.measure, points: ends.map((p) => v.toWorld(p)), hover: hover && v.toWorld(hover), mm: measured?.mm ?? null },
+        measure: { on: ui.measure, points: ends.map((p) => v.toWorld(p)), hover: hover && v.toWorld(hover), mm: measured?.mm ?? null, picks },
+        models,
       }),
       /** Where a world-space point is on the page. */
       screenAt: (p: Vec3) => { const r = canvas.getBoundingClientRect(), s = v.screenOf(p, 'world'); return { x: r.left + s.x, y: r.top + s.y }; },
@@ -167,12 +187,12 @@
     const grid = app.grid, settings = $state.snapshot(app.settings) as Settings, v = vp;
     void shapesReady;
     if (!v || !builder) return;
-    if (!grid) { builder.cancel(); v.clear(); size = null; warnings = []; last = { grid: null, preview: '', build: '' }; untrack(clearMeasure); return; }
+    if (!grid) { builder.cancel(); v.clear(); size = null; warnings = []; last = { grid: null, preview: '', build: '' }; nowShowing(''); return; }
     const same = sameGrid(last.grid, grid), fresh = app.source !== lastSource;
     const build = forBuild(settings), pk = previewKey(settings), bk = JSON.stringify(build);
-    // a different picture or a setting that rebuilds the model: a measurement taken on the old one no longer fits.
-    // (Units and the print orientation are not part of the build, so it stays through those.)
-    if (!same || bk !== last.build) untrack(clearMeasure);
+    // what a preview or a model of this is made from. (Units and the print orientation are not part of the build.)
+    if (!same) gridVersion++;
+    const what = `${gridVersion}:${bk}`;
     last.grid = grid;
     const clicker = settings.make === 'clicker';
     // a clicker and a flat model are framed very differently, and a new body shape changes the clicker's size
@@ -185,12 +205,13 @@
         // the fast preview can't show a clicker (cap, body, switch seats), nor the base and outline shapes before
         // manifold has loaded on the page: what is shown stays until the model arrives
         const f = artFrame(grid, settings);
-        if (!f) { v.clear(); size = null; builder.cancel(); last.build = ''; return; }
+        if (!f) { v.clear(); size = null; builder.cancel(); last.build = ''; nowShowing(''); return; }
         rowMm = f.px.y;
       } else {
         const p = previewOf(grid, settings);
         rowMm = p?.px.y ?? 1;
         v.setPreview(p);
+        nowShowing(p ? what : '');
         previewShown();
         size = v.size;
         if (!p) { builder.cancel(); last.build = ''; return; }
@@ -205,6 +226,7 @@
     if (!same || bk !== last.build || v.shown !== 'model') {
       scheduled = grid;
       scheduledSwitches = settings.clicker.switches;
+      asked = what;
       last.build = bk;
       builder.schedule(grid, build);
     } else {
@@ -260,16 +282,28 @@
   let tap: { x: number; y: number } | null = null;
   /** Measure: the newest pointer position waiting for its hover dot. The pick walks the whole model, so once a frame is plenty. */
   let aim: { x: number; y: number } | null = null;
+  /** On the largest pictures one pick takes longer than a frame: it rests in between, so the page stays live. */
+  const pace = new Pace();
 
   function hoverAt(e: PointerEvent) {
     // a held button is a drag: no dot while the view turns
     if (e.buttons) { hoverOff(); return; }
     const idle = !aim;
     aim = { x: e.clientX, y: e.clientY };
-    if (idle) requestAnimationFrame(() => {
+    if (idle) pickSoon();
+  }
+  /** Work the dot out on the next frame, or once the rest the last pick earned is over. */
+  function pickSoon() {
+    const wait = pace.wait(performance.now());
+    if (wait > 0) { setTimeout(pickSoon, wait); return; }
+    requestAnimationFrame(() => {
       const a = aim;
       aim = null;
-      if (a && vp && ui.measure) hover = vp.surfacePoint(a.x, a.y);
+      if (!a || !vp || !ui.measure) return;
+      const t = performance.now();
+      hover = vp.surfacePoint(a.x, a.y);
+      pace.ran(t, performance.now());
+      picks++;
     });
   }
   function hoverOff() { aim = null; hover = null; }

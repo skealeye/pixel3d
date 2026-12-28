@@ -42,9 +42,10 @@ Each has a test in Task 2.
 - `type Vec3 = [number, number, number]`, `SNAP_PX = 12`, `TAP_PX = 4`
 - `span(a: Vec3, b: Vec3): { mm: number; x: number; y: number; z: number }` (straight distance and absolute parts)
 - `spanText(s, unit: Unit): { main: string; split: string }`
-- `snapReach(depth: number, fovDeg: number, viewHeightPx: number, px: number): number` (mm that `px` covers at `depth`)
-- `nearestVertex(pos: ArrayLike<number>, m: ArrayLike<number>, p: Vec3, reach: number, keep?: (x, y, z) => boolean): { point: Vec3; dist: number } | null`
-  (`pos` xyz triples, `m` a column-major 4×4 applied to each; strictly nearer than `reach`)
+- `snapReach` and `nearestVertex` (snapping by distance in space) were replaced after the review by:
+  `cornersNear(pos, world, clip, w, h, at, reach, keep, out: Near[])` (corners drawn within `reach` px of a spot),
+  `pickOrder(found, limit): Near[]` (nearest drawn first, nearer the camera on a tie, shared corners once),
+  `SNAP_TRIES = 6`, and `Pace` (rest four times as long as a pick took)
 
 - [x] **Step 1:** Write `measure.test.ts`: span of (0,0,0)–(3,4,12) is 13 with parts 3, 4, 12 and of swapped ends the same;
   spanText in mm `13.0 mm · 0.51 in` / `width 3.0 · height 4.0 · thickness 12.0 mm`, in inches `0.51 in · 13.0 mm` /
@@ -83,6 +84,9 @@ Each has a test in Task 2.
   10. the fast preview (build failed): a corner click snaps
   11. a print-orientation change keeps the measurement and its numbers
   12. placing a magnet turns Measure off; a phone-sized window turns it off and shows no overlay
+  13. after the review: 9 px from a corner snaps from any side and from just off the model; no corner inside a hollow
+      model; X-ray picks an inside corner; a measurement on the old model goes when the new one comes up; one on the
+      fast preview stays when the model replaces it; the hint lets clicks through
 - [x] **Step 2:** Run `npx playwright test -c packages/web measure`. Expected: every test fails (no `#measureBtn`).
 - [x] **Step 3:** Implement: `ui.measure`; the three `Viewport` methods and `onRender`; the pane's points, click and hover
   handling, overlay, label, hint, hook; M and Esc in `App.svelte`; `MagnetsPanel` turns it off; styles.

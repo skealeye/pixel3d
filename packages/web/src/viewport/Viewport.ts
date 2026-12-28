@@ -4,7 +4,7 @@ import { MX, type Model } from '@pixel3d/core';
 import { previewMeshes, type Preview } from './previewMesh';
 import { handleMeshes, type Handle } from './handles';
 import { press } from './press';
-import { SNAP_PX, nearestVertex, snapReach } from './measure';
+import { SNAP_PX, SNAP_TRIES, cornersNear, pickOrder, type Near } from './measure';
 
 /** `step`: one grid square, mm (10 mm, or half an inch). */
 export interface GridOptions { on: boolean; color: string; opacity: number; step?: number }
@@ -268,31 +268,48 @@ export class Viewport {
   }
 
   /**
-   * The Measure tool's pick: the model surface under a page point, in the model frame, moved onto a corner of the
-   * model when one is within `snapPx` of it on screen. Cut view only offers the half it shows.
+   * The Measure tool's pick, in the model frame: the corner of the model drawn nearest the page point, if one is
+   * within `snapPx` of it and in view; else the model surface under the point; else null. "In view" means nothing of
+   * the model lies in front of the corner (X-ray shows every corner), and Cut view only offers the half it shows.
    */
   surfacePoint(clientX: number, clientY: number, snapPx = SNAP_PX): Vec3 | null {
+    this.camera.updateMatrixWorld(true);
     this.aim(clientX, clientY);
     const cut = this.cut ? this.cutPlane : null;
-    // three's ray test knows nothing of clipping: skip what the cut has removed
-    const hit = this.ray.intersectObjects(this.meshes, false).find((h) => !cut || cut.distanceToPoint(h.point) >= -1e-6);
-    if (!hit) return null;
-    const depth = hit.point.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3()));
-    const at = hit.point.toArray(), m = new THREE.Matrix4();
+    // three's ray test knows nothing of clipping: what the cut has removed is skipped
+    const first = () => this.ray.intersectObjects(this.meshes, false).find((h) => !cut || cut.distanceToPoint(h.point) >= -1e-6);
+    const hit = first();
+    const r = this.canvas.getBoundingClientRect(), m = new THREE.Matrix4(), found: Near[] = [];
+    const clip = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).elements;
     const shown = cut ? (x: number, y: number, z: number) => cut.normal.x * x + cut.normal.y * y + cut.normal.z * z + cut.constant >= -1e-6 : undefined;
-    let reach = snapReach(depth, this.camera.fov, this.canvas.getBoundingClientRect().height, snapPx), corner: Vec3 | null = null;
     for (const o of this.meshes) {
       if (!(o instanceof THREE.Mesh)) continue;
       if (o instanceof THREE.InstancedMesh) {
-        // the fast preview: one box per pixel, and only the box that was hit can have a corner this close
-        if (o !== hit.object || hit.instanceId === undefined) continue;
+        // the fast preview: one box per pixel, up to a quarter of a million of them. Only the box under the point is looked at
+        if (!hit || o !== hit.object || hit.instanceId === undefined) continue;
         o.getMatrixAt(hit.instanceId, m);
         m.premultiply(o.matrixWorld);
       } else m.copy(o.matrixWorld);
-      const near = nearestVertex((o.geometry as THREE.BufferGeometry).getAttribute('position').array, m.elements, at, reach, shown);
-      if (near) { corner = near.point; reach = near.dist; }
+      const pos = (o.geometry as THREE.BufferGeometry).getAttribute('position').array;
+      cornersNear(pos, m.elements, clip, r.width, r.height, [clientX - r.left, clientY - r.top], snapPx, shown, found);
     }
-    return this.pivot.worldToLocal(new THREE.Vector3(...(corner ?? at))).toArray();
+    const eye = this.camera.position, to = new THREE.Vector3();
+    for (const c of pickOrder(found, SNAP_TRIES)) {
+      if (this.xray === null) {
+        // in view: a ray from the eye meets nothing of the model before it reaches the corner
+        const far = to.set(...c.point).sub(eye).length();
+        this.ray.set(eye, to.divideScalar(far));
+        const before = first();
+        if (before && before.distance < far - 0.02) continue;
+      }
+      return this.toModel(c.point);
+    }
+    return hit ? this.toModel(hit.point.toArray()) : null;
+  }
+
+  /** A world-space point in the model frame. */
+  private toModel(p: Vec3): Vec3 {
+    return this.pivot.worldToLocal(new THREE.Vector3(...p)).toArray();
   }
 
   /** A model-frame point in world space. */

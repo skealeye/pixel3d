@@ -16,10 +16,10 @@ const test = base.extend({
 
 type Vec3 = [number, number, number];
 type Box = { min: Vec3; max: Vec3 };
-interface Measure { on: boolean; points: Vec3[]; hover: Vec3 | null; mm: number | null }
+interface Measure { on: boolean; points: Vec3[]; hover: Vec3 | null; mm: number | null; picks: number }
 interface View {
   shown: 'none' | 'preview' | 'model'; size: { x: number; y: number; z: number } | null; bounds: Box | null;
-  buildError: string | null; camera: Vec3; measure: Measure;
+  buildError: string | null; camera: Vec3; measure: Measure; models: number;
 }
 type Hook = { snapshot(): { undo: number }; viewport(): View; screenAt(p: Vec3): { x: number; y: number }; failNextBuild(): void };
 const view = (page: Page) => page.evaluate(() => (window as unknown as { __pixel3d: Hook }).__pixel3d.viewport());
@@ -95,6 +95,42 @@ async function orbit(page: Page) {
   await settled(page);
 }
 
+/** Do something that rebuilds the model, and wait for the new one to be up. */
+async function rebuilt(page: Page, act: () => Promise<unknown>) {
+  const n = (await view(page)).models;
+  await act();
+  await expect.poll(async () => (await view(page)).models).toBeGreaterThan(n);
+}
+
+/** Put the cursor on a page spot and give back where the dot went (the pick runs a frame later). */
+async function hoverAt(page: Page, x: number, y: number) {
+  const n = (await measure(page)).picks;
+  await page.mouse.move(x, y);
+  await expect.poll(async () => (await measure(page)).picks).toBeGreaterThan(n);
+  return (await measure(page)).hover;
+}
+
+/**
+ * The tiles 6 mm thick and hollow, closed up: a 1.2 mm wall all round, so the cavity's corners lie 1.2 mm in from the
+ * sides and 1.2 mm under the top, out of sight.
+ */
+async function hollow(page: Page) {
+  await open(page);
+  await rebuilt(page, async () => {
+    await page.locator('#baseH').fill('5');
+    await page.locator('#baseH').press('Enter');
+  });
+  await rebuilt(page, () => seg(page, 'bottom', 'shell').click());
+  await expect(page.locator('#note')).not.toContainText('Too thin');
+  expect((await view(page)).size!.z).toBeCloseTo(6, 3);
+  // Shell opens Cut view the first time it is picked
+  await expect(page.locator('#cutBtn')).toHaveClass(/\bon\b/);
+  await page.locator('#cutBtn').click();
+  await expect(page.locator('#cutBtn')).not.toHaveClass(/\bon\b/);
+}
+/** A corner of the cavity of `hollow`, under the top front left corner of the model. */
+const CAVITY: Vec3 = [-18.8, -13.8, 4.8];
+
 /** Where the dots are drawn on the page. */
 async function dots(page: Page) {
   const out: { x: number; y: number }[] = [];
@@ -140,6 +176,8 @@ test.describe('measure tool', () => {
       const apart = hint.x >= o.x + o.width || o.x >= hint.x + hint.width || hint.y >= o.y + o.height || o.y >= hint.y + hint.height;
       expect(apart, `the hint ${JSON.stringify(hint)} overlaps ${id} ${JSON.stringify(o)}`).toBe(true);
     }
+    // and it is only words: a click on it goes through to the model under it
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.id, [hint.x + hint.width / 2, hint.y + hint.height / 2])).toBe('view');
     await page.keyboard.press('Escape');
     await expect(page.locator('#measureBtn')).not.toHaveClass(/\bon\b/);
     await expect(page.locator('#mode')).toBeHidden();
@@ -252,6 +290,109 @@ test.describe('measure tool', () => {
     await page.mouse.move(v.x + v.width - 40, v.y + v.height / 2);
     await expect.poll(async () => (await measure(page)).hover).toBeNull();
     await expect(page.locator('#measure .mhover')).toHaveCount(0);
+  });
+
+  test('near is near on screen: 9 px from a corner snaps to it from any side, also from just off the model', async ({ page }) => {
+    await open(page);
+    await page.locator('#measureBtn').click();
+    const a = await screenAt(page, A), b = await screenAt(page, B), d = await screenAt(page, [-20, 15, 3]);
+    const unit = (x: number, y: number) => { const l = Math.hypot(x, y); return [x / l, y / l] as const; };
+    // along the front edge, along the left edge, and between them: across the top face
+    const along = unit(b.x - a.x, b.y - a.y), back = unit(d.x - a.x, d.y - a.y);
+    for (const t of [0.1, 0.5, 0.9]) {
+      const [x, y] = unit(along[0] * (1 - t) + back[0] * t, along[1] * (1 - t) + back[1] * t);
+      const h = await hoverAt(page, a.x + 9 * x, a.y + 9 * y);
+      expect(h, `no dot 9 px from the corner (direction ${t})`).not.toBeNull();
+      close(h!, A);
+    }
+    // 6 px off the model, over the plate, away from the top face: the corner is still the nearest thing drawn there
+    const [ox, oy] = unit(-(along[0] + back[0]), -(along[1] + back[1]));
+    const off = { x: a.x + 6 * ox, y: a.y + 6 * oy };
+    close((await hoverAt(page, off.x, off.y))!, A);
+    await page.mouse.click(off.x, off.y);
+    close((await measure(page)).points[0]!, A);
+    // 13 px is out of reach: on the top face the dot stays under the cursor, at the height of the top
+    const [ix, iy] = unit(along[0] + back[0], along[1] + back[1]);
+    const h = (await hoverAt(page, a.x + 13 * ix, a.y + 13 * iy))!;
+    expect(Math.hypot(h[0] - A[0], h[1] - A[1])).toBeGreaterThan(0.5);
+    expect(Math.abs(h[2] - 3)).toBeLessThan(1e-3);
+  });
+
+  test('snapping keeps to corners that show: never one inside a hollow model', async ({ page }) => {
+    await hollow(page);
+    // pulled back, 12 px reach well past the 1.2 mm wall
+    await page.locator('#view').hover();
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 400);
+    await settled(page);
+    await page.locator('#measureBtn').click();
+    // over the top face, above and around the cavity's corner
+    for (const x of [-19.2, -18.8, -18.4, -18]) for (const y of [-14.2, -13.8, -13.4, -13]) {
+      const s = await screenAt(page, [x, y, 6]);
+      const h = await hoverAt(page, s.x, s.y);
+      expect(h, `no dot over the top face at ${x}, ${y}`).not.toBeNull();
+      expect(Math.abs(h![2] - 6), `over the top face at ${x}, ${y} the dot went inside, to ${JSON.stringify(h)}`).toBeLessThan(1e-3);
+    }
+    // and a click there measures on the top
+    const s = await screenAt(page, [-18.4, -13.4, 6]);
+    await page.mouse.click(s.x, s.y);
+    expect(Math.abs((await measure(page)).points[0]![2] - 6)).toBeLessThan(1e-3);
+  });
+
+  test('X-ray shows the inside, so a corner in there can be picked', async ({ page }) => {
+    await hollow(page);
+    await page.locator('#measureBtn').click();
+    // solid: the corner of the cavity is out of sight, and the dot stays on the outside, on the wall in front of it
+    let s = await screenAt(page, CAVITY);
+    const out = (await hoverAt(page, s.x, s.y))!;
+    expect(Math.hypot(out[0] - CAVITY[0], out[1] - CAVITY[1], out[2] - CAVITY[2])).toBeGreaterThan(1);
+    close([out[1]], [-15]);
+    await page.locator('#xrayBtn').click();
+    await expect(page.locator('#xrayBtn')).toHaveClass(/\bon\b/);
+    s = await screenAt(page, CAVITY);
+    close((await hoverAt(page, s.x + 2, s.y + 1))!, CAVITY);
+    await page.mouse.click(s.x + 2, s.y + 1);
+    close((await measure(page)).points[0]!, CAVITY);
+  });
+
+  test('a measurement taken on the old model goes when the new one comes up', async ({ page }) => {
+    await open(page);
+    await page.locator('#measureBtn').click();
+    const a = await screenAt(page, near(A)), b = await screenAt(page, near(B));
+    const n = (await view(page)).models;
+    // a clicker has no fast preview: the flat model stays up, and can be clicked, until the clicker is built
+    await seg(page, 'make', 'clicker').click();
+    await page.mouse.click(a.x, a.y);
+    await page.mouse.click(b.x, b.y);
+    const v = await view(page);
+    expect(v.models, 'the clicker was built before the clicks landed: nothing was checked').toBe(n);
+    expect(v.measure.points).toHaveLength(2);
+    await expect.poll(async () => (await view(page)).models).toBeGreaterThan(n);
+    expect((await view(page)).measure.points).toEqual([]);
+    await expect(page.locator('#measureLabel')).toHaveCount(0);
+    await expect(page.locator('#measure .mdot')).toHaveCount(0);
+    expect((await measure(page)).on).toBe(true);
+  });
+
+  test('a measurement taken on the fast preview stays when the model takes its place', async ({ page }) => {
+    await open(page);
+    await page.locator('#measureBtn').click();
+    // the top will be at 4.5 mm
+    const a = await screenAt(page, near([-20, -15, 4.5])), b = await screenAt(page, near([20, -15, 4.5]));
+    const n = (await view(page)).models;
+    await page.locator('#baseH').fill('3.5');
+    await page.locator('#baseH').press('Enter');
+    await page.mouse.click(a.x, a.y);
+    await page.mouse.click(b.x, b.y);
+    const v = await view(page);
+    expect(v.models, 'the model was built before the clicks landed: nothing was checked').toBe(n);
+    expect(v.shown).toBe('preview');
+    close(v.measure.points[0]!, [-20, -15, 4.5]);
+    await expect.poll(async () => (await view(page)).models).toBeGreaterThan(n);
+    const m = await measure(page);
+    expect(m.points).toHaveLength(2);
+    close(m.points[0]!, [-20, -15, 4.5]);
+    close(m.points[1]!, [20, -15, 4.5]);
+    await expect(main(page)).toHaveText('40.0 mm · 1.57 in');
   });
 
   test('a drag turns the view and places nothing; Esc during a press places nothing', async ({ page }) => {

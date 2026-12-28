@@ -47,13 +47,18 @@ The owner approved 1 with the design below.
   starts there. A press that moves more than a few pixels is a drag: it orbits and places nothing. A click beside the
   model does nothing.
 - **Snapping.** A click within 12 px on screen of a corner of the model lands on that corner; otherwise it stays where
-  it hit the surface. A dot follows the cursor to show where the point will land.
+  it hit the surface. A dot follows the cursor to show where the point will land. "Near" is the distance as drawn, the
+  same in every direction, and it also reaches a corner from just off the model. Only a corner that is in view counts
+  (nothing of the model in front of it), so a click on a hollow model never lands on a corner inside it. X-ray shows
+  every corner, so with X-ray on any of them can be picked.
 - **Readout** at the middle of the line, both units, the chosen unit first, then the split in the chosen unit:
   `12.0 mm · 0.47 in` / `width 12.0 · height 0.0 · thickness 0.0 mm`. Width, height and thickness are the model's own
   directions (the picture's width and height, and through it), whatever the print orientation.
 - **Hint** in the mode bar while it is on: `Click two points on the model to measure. A click near a corner snaps to it. Press Esc to stop.`
-- **It clears** when the model's shape changes (the picture, any setting that rebuilds the model, the clicker's
-  Assembled / Apart view) and when Measure is turned off. It stays through a unit change (the readout follows), a
+- **It clears** when what the view shows changes (a new picture, a setting that rebuilds the model, the clicker's
+  Assembled / Apart view) and when Measure is turned off. A setting the fast preview cannot show leaves the old model
+  up until the new one is built: the measurement goes when the new one comes up. The model taking the place of the
+  fast preview of the same thing is no change. It stays through a unit change (the readout follows), a
   print-orientation change (the points turn with the model), X-ray, Grid and Cut view.
 - **Cut view:** clicks and snapping only see the half that is shown.
 - The points are kept in the model's own frame, so they stay on the model when it is re-centred on the plate.
@@ -64,3 +69,15 @@ The owner approved 1 with the design below.
   any zoom, always visible through the model, and nothing added to the scene that could count toward the model's size.
 - Measure is disabled until a model is up, and switches itself off if the window becomes phone-sized.
 - While the clicker's press preview moves the cap, points on the cap stay where the cap rests.
+- The mode hint (shared with magnet placing) sits above the bottom row and lets clicks through.
+- The dot under the cursor is worked out at most once a frame, and rests between picks when one is slow.
+
+## Known limits (from the review, left for later)
+
+- Speed: a pick walks every triangle of the model. On a 128 × 128 picture of noise it takes about 20 ms, so the dot
+  under the cursor follows about ten times a second; larger pictures are slower still. Ordinary pixel art is far lighter.
+- Esc ends Measure together with whatever else was open (a popover, the editor, Batch), as it does for the other modes.
+- The line and the readout hide while one end is behind the camera.
+- A click made while the clicker's cap is held down is taken at the lowered cap.
+- Touch on the PC layout (a tablet): a tap that moves more than 4 px counts as a drag, and a second finger lifting
+  first can place a point.
