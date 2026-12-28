@@ -9,7 +9,7 @@
 - **Inventory:** spool count (no grams: the user's choice), location, notes, other brands. Kept in localStorage; backup file.
 - **List:** Bambu Studio's own table, written into the page by `tools/update-filaments.mjs`.
 - **Buy links:** the color's own page (`products/<page>?id=<store number>`) where the number is known, else the material's page,
-  else a web search. The store refuses automated reads, so the numbers come from the user and filamentcolors.xyz and were not
-  opened. A link pasted by the user wins.
+  else a web search. The numbers were read from the store's own product pages on 2026-12-28, one page every 25 s or so (it
+  rate-limits faster reading). A saved store page dropped on the tool updates them. A link pasted by the user wins.
 
 **Considered:** a tab inside pixel3d (rejected: asked for standalone); a small server with a file on disk (more to run).

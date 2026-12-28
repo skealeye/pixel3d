@@ -115,12 +115,12 @@ describe('buy links', () => {
     expect(FM.buyLink(latte, {}).url).toBe('https://us.store.bambulab.com/products/pla-matte?id=40489682010248');
   });
   it('else goes to the material, else searches', () => {
-    expect(FM.buyLink(by('10101'), {})).toMatchObject({ url: 'https://us.store.bambulab.com/products/pla-basic-filament', exact: false });
+    expect(FM.buyLink({ ...by('10101'), code: '99999' }, {})).toMatchObject({ url: 'https://us.store.bambulab.com/products/pla-basic-filament', exact: false });
     expect(FM.buyLink({ id: 'c:1', brand: 'Inland', type: 'PLA Basic', name: 'Tan', code: '' }, {}).url).toContain('google.com/search?q=buy%20Inland');
   });
   it('never gives two colors the same page as exact', () => {
     const exact = catalog.map((f: object) => FM.buyLink(f, {})).filter((b: { exact: boolean }) => b.exact).map((b: { url: string }) => b.url);
-    expect(exact.length).toBeGreaterThan(95);
+    expect(exact.length).toBeGreaterThan(200);
     expect(new Set(exact).size).toBe(exact.length);
   });
   it('reads every color of a saved store page, the first link of each', () => {
