@@ -14,6 +14,10 @@ A sample sprite to load into the app: [`examples/potion.png`](examples/potion.pn
 
 <p><img src="examples/potion.png" alt="Sample potion sprite" width="128" style="image-rendering: pixelated"></p>
 
+The site keeps a copy of itself in your browser, so it also works offline. When a new version is out, the page takes
+it by itself the next time you open it and says "Updated to version …". If you have already started working, it asks
+first: "A new version is ready." with **Reload**.
+
 ## Measure before you print
 
 The 3D view shows the model's overall size, and **Measure** (or the **M** key) measures between any two points on it: click two spots on the model and the distance shows in mm and inches, with its split into width, height and thickness. A click near a corner of the model lands on the corner, so a hole, a gap or a step reads exactly. Dragging still turns the view. On the PC layout only.
@@ -32,12 +36,17 @@ Switch Make to **Clicker** and your art becomes a working fidget clicker: a key 
 
 ## Run the app on this PC
 
-`npm run dev:web -- --port 5180` and open http://localhost:5180/. Or make a desktop shortcut that does both with one
-double-click (no console window; the server keeps running in the background until you sign out):
+`npm run dev:web` and open the address it prints: http://localhost:518/ on Windows, http://localhost:5173/ elsewhere.
+Or, on Windows, make a desktop shortcut that does both with one double-click (no console window; the server keeps
+running in the background until you sign out):
 
 ```
 powershell -ExecutionPolicy Bypass -File scripts/make-shortcut.ps1
 ```
+
+Why 518: Windows keeps blocks of ports from 1024 up for itself, different after each restart, and nothing can listen
+inside one. It never takes ports below 1024. Up to v0.2.68 the address was http://localhost:5180/; the browser keeps
+favorite colors per address, so ones saved there do not show under the new one.
 
 ## Commands
 

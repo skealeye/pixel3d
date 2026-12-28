@@ -74,8 +74,8 @@ platform default in `vite.config.ts`.
 
 **Files:** Modify `scripts/start-pixel3d.ps1`, `packages/web/vite.config.ts`, `README.md`, `package.json`, `package-lock.json`
 
-- [ ] `start-pixel3d.ps1`: port 518 in one variable, used for the address and the server command.
-- [ ] `vite.config.ts`: dev port 518 on Windows, 5173 elsewhere, with the reason in a comment.
-- [ ] Check: `npm run dev:web` answers on `http://localhost:518/` with HTTP 200 (then stop it); the script parses.
-- [ ] README: "Run the app on this PC" (address, why, favorite colors), and one line on updates.
-- [ ] Version 0.2.69. Run `npm test`, `npm run typecheck`, `npm run test:e2e`. Commit.
+- [x] `start-pixel3d.ps1`: port 518 in one variable, used for the address and the server command.
+- [x] `vite.config.ts`: dev port 518 on Windows, 5173 elsewhere, with the reason in a comment.
+- [x] Check: `npm run dev:web` answers on `http://localhost:518/` with HTTP 200 (then stop it); the script parses.
+- [x] README: "Run the app on this PC" (address, why, favorite colors), and one line on updates.
+- [x] Version 0.2.69. Run `npm test`, `npm run typecheck`, `npm run test:e2e`. Commit.

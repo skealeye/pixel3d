@@ -7,6 +7,14 @@ import { packagesIn, ROOT_FILE, writeNotices } from '../../scripts/third-party-l
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
+/**
+ * The dev server's port. Windows keeps blocks of ports from 1024 up for itself, different after each restart, and
+ * nothing can listen inside one (`listen EACCES`; 5173 was caught in one). It never takes ports below 1024, and
+ * listening there needs no admin rights on Windows. Elsewhere low ports need root, so Vite's usual 5173 stays.
+ * The desktop shortcut (scripts/start-pixel3d.ps1) uses the same port, so both show the same favorite colors.
+ */
+const DEV_PORT = process.platform === 'win32' ? 518 : 5173;
+
 const NOTICES = 'THIRD_PARTY_LICENSES.txt';
 /** Every module the build bundles, the export worker's included (its build runs inside the main one). */
 const bundled = new Set<string>();
@@ -79,7 +87,7 @@ export default defineConfig({
   // both wasm loaders find their .wasm next to their own module (import.meta.url), so Vite must not pre-bundle them
   optimizeDeps: { exclude: ['manifold-3d', '@jsquash/webp'] },
   worker: { format: 'es', plugins: () => [collect()] },
-  server: { port: 5173, strictPort: true, fs: { allow: [here('../..')] } },
+  server: { port: DEV_PORT, strictPort: true, fs: { allow: [here('../..')] } },
   build: {
     outDir: here('dist'),
     emptyOutDir: true,

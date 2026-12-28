@@ -39,12 +39,16 @@ When a new version is ready, the page takes it and reloads without asking if all
 - **No other open tab or window of the site has been started.** Taking the update reloads those too. Tabs tell each
   other through a shared Web Lock a tab holds once it has been started. Where the browser has no Web Locks, the page
   cannot tell, and asks.
-- **It has not already reloaded itself 3 times in the last minute** (kept per tab in `sessionStorage`).
+- **It has not already reloaded itself 3 times in the last minute** (kept per tab in `sessionStorage`). Where the
+  browser will not keep that count, the page asks: it could not tell a loop.
 
 Otherwise the notice shows as today: "A new version is ready." with **Reload**.
 
-After reloading itself the page says so once, in the ordinary toast: `Updated to version 0.2.69.` (only if the version
-really changed).
+After the reload the page says so once, in the ordinary toast: `Updated to version 0.2.69.` (only if the version
+really changed; also after a reload asked for with Reload).
+
+If the page is still there 8 s after taking a version by itself, the notice shows after all, so a take-over that
+failed does not leave the user on the old version with nothing to press.
 
 ### Builder's calls
 
