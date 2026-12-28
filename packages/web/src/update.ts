@@ -8,8 +8,14 @@
 /** The page reloads itself for a new version at most this often within `RELOAD_WINDOW_MS`; after that it asks. */
 export const MAX_RELOADS = 3;
 export const RELOAD_WINDOW_MS = 60_000;
-/** The reload follows a moment after the page takes a new version. If the page is still there after this long, ms, the notice shows after all. */
-export const STUCK_MS = 8000;
+/**
+ * The reload follows about a second after the page takes a new version by itself, when the new copy of the app takes
+ * the page over. A page the old copy was not serving (a first visit) hears nothing of that: if the page is still
+ * there after this long, ms, it reloads plainly, or shows the notice if the user has started meanwhile.
+ */
+export const STUCK_MS = 4000;
+/** The same for Reload on the notice: with nothing left to wait for, the button reloads the page after this long, ms. */
+export const RELOAD_WAIT_MS = 2000;
 /** `sessionStorage`: this tab's `UpdateLog`. */
 export const LOG_KEY = 'px3d.update';
 /** A Web Lock (shared) every tab of the site holds once the user has started in it. */

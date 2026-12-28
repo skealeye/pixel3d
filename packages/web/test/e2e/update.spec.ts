@@ -8,10 +8,20 @@ import { test, expect, type Page } from '@playwright/test';
 const pkg = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8')) as { version: string };
 const KEY = 'px3d.update';
 
-interface Hook { needRefresh(): void; updateState(): { applied: number; started: boolean } }
+interface Hook { needRefresh(): void; takenOver(): void; updateState(): { applied: number; started: boolean } }
 const hook = (page: Page) => page.waitForFunction(() => !!(window as unknown as { __pixel3d?: Partial<Hook> }).__pixel3d?.updateState);
 const state = (page: Page) => page.evaluate(() => (window as unknown as { __pixel3d: Hook }).__pixel3d.updateState());
 const newVersion = (page: Page) => page.evaluate(() => (window as unknown as { __pixel3d: Hook }).__pixel3d.needRefresh());
+/** Another tab took the new version: the new copy of the app is now serving this page too. */
+const takenOver = (page: Page) => page.evaluate(() => (window as unknown as { __pixel3d: Hook }).__pixel3d.takenOver());
+/** A mark on the page that a reload wipes. */
+const mark = (page: Page) => page.evaluate(() => { (window as unknown as { marked?: boolean }).marked = true; });
+const marked = (page: Page) => page.evaluate(() => (window as unknown as { marked?: boolean }).marked === true);
+/** The page has reloaded: the mark is gone and the app is up again. */
+async function reloaded(page: Page) {
+  await expect.poll(() => marked(page).catch(() => true)).toBe(false);
+  await hook(page);
+}
 const log = (page: Page) => page.evaluate((k) => JSON.parse(sessionStorage.getItem(k) ?? 'null') as { from: string | null; reloads: number[] } | null, KEY);
 const notice = (page: Page) => page.locator('#updateToast');
 /** The ordinary toast (the update notice borrows its look). */
@@ -28,6 +38,9 @@ const STARTS: [string, (page: Page) => Promise<unknown>][] = [
   ['a key', (page) => page.keyboard.press('Shift')],
   ['a paste', (page) => page.dispatchEvent('body', 'paste')],
   ['a file dragged over the page', (page) => page.dispatchEvent('body', 'dragenter')],
+  // a screen reader or voice control activates a button with a click and no press before it
+  ['a click with no press before it', (page) => page.dispatchEvent('body', 'click')],
+  ['a control changed with no press before it', (page) => page.dispatchEvent('body', 'change')],
 ];
 
 test.describe('a new version of the site', () => {
@@ -58,13 +71,52 @@ test.describe('a new version of the site', () => {
   }
 
   test('Reload on the notice takes it', async ({ page }) => {
+    await page.clock.install();
     await open(page);
     await page.mouse.click(4, 4);
     await newVersion(page);
+    await mark(page);
     await page.locator('#updateReload').click();
     expect((await state(page)).applied).toBe(1);
     // which version it came from is kept for the note after the reload; a reload you asked for is not counted
     expect(await log(page)).toEqual({ from: pkg.version, reloads: [] });
+    // the reload follows the take-over. Where none comes (nothing was waiting after all, or the page is not under
+    // the offline copy yet), the button still reloads the page: it is never a dead button
+    await page.clock.fastForward(1000);
+    expect(await marked(page)).toBe(true);
+    await page.clock.fastForward(1500);
+    await reloaded(page);
+  });
+
+  test('another tab took the new version: an untouched tab reloads too, by itself', async ({ page }) => {
+    await open(page);
+    await mark(page);
+    await takenOver(page);
+    await reloaded(page);
+    await expect(notice(page)).toHaveCount(0);
+    // counted like any reload of its own
+    expect((await log(page))!.reloads).toHaveLength(1);
+  });
+
+  test('another tab took the new version: a started tab is not reloaded, it gets the notice, and Reload reloads at once', async ({ page }) => {
+    await open(page);
+    await page.mouse.click(4, 4);
+    await mark(page);
+    await takenOver(page);
+    await expect(notice(page)).toContainText('A new version is ready.');
+    await page.waitForTimeout(600);
+    expect(await marked(page)).toBe(true);
+    await page.locator('#updateReload').click();
+    await reloaded(page);
+  });
+
+  test('another tab took the new version, but this tab has reloaded itself three times already: it asks', async ({ page }) => {
+    await open(page);
+    await page.evaluate((k) => sessionStorage.setItem(k, JSON.stringify({ from: null, reloads: [Date.now() - 3000, Date.now() - 2000, Date.now() - 1000] })), KEY);
+    await mark(page);
+    await takenOver(page);
+    await expect(notice(page)).toContainText('A new version is ready.');
+    expect(await marked(page)).toBe(true);
   });
 
   test('another tab that has been started is not reloaded from under you: the new tab asks', async ({ context }) => {
@@ -124,15 +176,30 @@ test.describe('a new version of the site', () => {
     expect((await state(page)).started).toBe(true);
   });
 
-  test('if the page is still there a while after taking it, the notice shows after all', async ({ page }) => {
+  test('if no reload has come a while after taking it, the page reloads plainly', async ({ page }) => {
     await page.clock.install();
     await open(page);
     await newVersion(page);
     await expect.poll(async () => (await state(page)).applied).toBe(1);
-    await page.clock.fastForward(7000);
-    await expect(notice(page)).toHaveCount(0);
-    await page.clock.fastForward(2000);
+    await mark(page);
+    await page.clock.fastForward(3000);
+    expect(await marked(page)).toBe(true);
+    await page.clock.fastForward(1500);
+    await reloaded(page);
+    // counted once, when it was taken
+    expect((await log(page))!.reloads).toHaveLength(1);
+  });
+
+  test('if no reload has come and you have started meanwhile, the notice shows instead', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await newVersion(page);
+    await expect.poll(async () => (await state(page)).applied).toBe(1);
+    await mark(page);
+    await page.mouse.click(4, 4);
+    await page.clock.fastForward(5000);
     await expect(notice(page)).toContainText('A new version is ready.');
+    expect(await marked(page)).toBe(true);
   });
 
   test('after it has updated, the page says which version it is now, once', async ({ page }) => {

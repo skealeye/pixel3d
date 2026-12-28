@@ -4,18 +4,26 @@
   import { VERSION } from '@pixel3d/core';
   import { register } from './hook';
   import { toast } from './state.svelte';
-  import { BUSY_LOCK, LOG_KEY, STUCK_MS, decide, logReload, readLog, updatedNote, type UpdateLog } from './update';
+  import { BUSY_LOCK, LOG_KEY, RELOAD_WAIT_MS, STUCK_MS, decide, logReload, readLog, updatedNote, type UpdateLog } from './update';
 
   /**
    * A new deploy waits until the page asks for it (`registerType: 'prompt'`). The page asks by itself, and reloads,
    * when that costs nothing (`decide` in update.ts): nothing started in this tab or in another tab of the site.
    * Otherwise a lasting toast offers Reload, which tells the waiting service worker to take over and reloads.
    * After the reload the ordinary toast says which version it is now. Not in the mockup.
+   *
+   * When one tab takes the new version, the new copy of the app takes over every open tab of the site, and the old
+   * copy's files are gone. Each tab hears of it (`controllerchange`) and reloads if it has not been started, or shows
+   * the notice. (vite-plugin-pwa reloads only the tabs it had already told of the waiting version.)
    */
   let show = $state(false);
   let update: ((reload?: boolean) => Promise<void>) | null = null;
   /** The user has begun something in this tab: a reload would interrupt it, or throw it away. */
   let started = false;
+  /** This tab has taken the new version by itself and logged the reload that follows. */
+  let taking = false;
+  /** The new copy of the app has taken this page over: nothing is waiting any more, Reload is a plain reload. */
+  let replaced = false;
   /** For the e2e checks: how often the new version was taken (the dev server has no service worker to do it). */
   let applied = 0;
 
@@ -45,18 +53,24 @@
     } catch { return null; }
   }
 
-  /** A new version is ready. */
-  async function found() {
-    if (show) return;
-    const busy = await othersBusy();
+  /** May this tab reload by itself now? If so the reload is logged: one that cannot be counted is not made, since without the count a loop would never end. */
+  function free(busy: boolean | null): boolean {
     const l = log();
-    // `started` is read after the wait: a press in the meantime counts. A reload that cannot be counted is not
-    // made: without the count a loop would never end.
-    if (decide({ started, othersBusy: busy, reloads: l.reloads.length }) === 'reload' && keep(logReload(l, VERSION, Date.now()))) {
-      take();
-      // the reload follows within a moment. Should it not (the waiting copy has gone), the user still gets the notice
-      setTimeout(() => (show = true), STUCK_MS);
-    } else show = true;
+    return decide({ started, othersBusy: busy, reloads: l.reloads.length }) === 'reload' && keep(logReload(l, VERSION, Date.now()));
+  }
+
+  /** A new version is ready and waits. */
+  async function found() {
+    if (show || taking) return;
+    const busy = await othersBusy();
+    // `started` is read after the wait: a press in the meantime counts
+    if (show || taking) return;
+    if (!free(busy)) { show = true; return; }
+    taking = true;
+    take();
+    // the take-over, and with it the reload, follows within a moment. A page the old copy was not serving (a first
+    // visit) hears nothing of it, and a take-over can fail: then the page reloads plainly, if that is still free
+    setTimeout(() => { if (started) show = true; else location.reload(); }, STUCK_MS);
   }
 
   /** The waiting copy takes over; the page reloads when it has. */
@@ -65,26 +79,50 @@
     void update?.(true);
   }
 
+  /** The new copy of the app has taken this page over, whichever tab asked for it. */
+  function takenOver() {
+    replaced = true;
+    if (taking || free(false)) location.reload();
+    else {
+      // started (or out of reloads): the page stays, and says so. If it is reloaded later, the toast names the version
+      keep({ ...log(), from: VERSION });
+      show = true;
+    }
+  }
+
   /** Reload on the notice. The reload is the user's, so it does not count toward the loop guard. */
   function reload() {
     keep({ ...log(), from: VERSION });
+    if (replaced) { location.reload(); return; }
     take();
+    // the reload follows the take-over. Where none comes (nothing was waiting after all, or the old copy was not
+    // serving this page), the button still does what it says
+    setTimeout(() => location.reload(), RELOAD_WAIT_MS);
   }
 
   onMount(() => {
-    // back from a reload of our own: say which version this is, once
+    // back from a reload for a new version: say which version this is, once
     const l = log(), note = updatedNote(l, VERSION);
     if (l.from !== null) keep({ ...l, from: null });
     if (note) toast(note);
 
-    const kinds = ['pointerdown', 'keydown', 'paste', 'dragenter', 'drop'] as const;
+    // `click`, `input` and `change` too: a screen reader or voice control works a button with no press or key before it
+    const kinds = ['pointerdown', 'keydown', 'paste', 'dragenter', 'drop', 'click', 'input', 'change'] as const;
     const opts = { capture: true, passive: true } as const;
     for (const k of kinds) window.addEventListener(k, start, opts);
+
+    // only a page a copy of the app was already serving is "taken over": on a first visit there is none
+    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    const served = !!sw?.controller;
+    const changed = () => { if (served) takenOver(); };
+    sw?.addEventListener('controllerchange', changed);
+
     update = registerSW({ onNeedRefresh: () => void found() });
-    // the dev server has no service worker: the e2e test says "a new version is ready" itself
-    const unregister = register({ needRefresh: () => void found(), updateState: () => ({ applied, started }) });
+    // the dev server has no service worker: the e2e test says "a new version is ready" or "taken over" itself
+    const unregister = register({ needRefresh: () => void found(), takenOver, updateState: () => ({ applied, started }) });
     return () => {
       for (const k of kinds) window.removeEventListener(k, start, opts);
+      sw?.removeEventListener('controllerchange', changed);
       unregister();
     };
   });

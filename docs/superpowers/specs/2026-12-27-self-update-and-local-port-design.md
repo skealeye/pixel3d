@@ -34,8 +34,10 @@ saw v0.2.65 with v0.2.67 live, and asked why.
 
 When a new version is ready, the page takes it and reloads without asking if all of these hold:
 
-- **Nothing has been started in this tab:** no press, key, paste or file dragged in since the page opened. (A phone
-  drawing restored from the browser's storage does not count: a reload restores it again.)
+- **Nothing has been started in this tab:** no press, key, paste, file dragged in, click or changed control since the
+  page opened. (Click and change are counted on their own because a screen reader or voice control works a button
+  with no press or key before it. A phone drawing restored from the browser's storage does not count: a reload
+  restores it again.)
 - **No other open tab or window of the site has been started.** Taking the update reloads those too. Tabs tell each
   other through a shared Web Lock a tab holds once it has been started. Where the browser has no Web Locks, the page
   cannot tell, and asks.
@@ -47,8 +49,15 @@ Otherwise the notice shows as today: "A new version is ready." with **Reload**.
 After the reload the page says so once, in the ordinary toast: `Updated to version 0.2.69.` (only if the version
 really changed; also after a reload asked for with Reload).
 
-If the page is still there 8 s after taking a version by itself, the notice shows after all, so a take-over that
-failed does not leave the user on the old version with nothing to press.
+**Every tab reacts when the new copy takes over.** Taking the update in one tab puts the new copy of the app in
+charge of every open tab, and the old copy's files are gone (Export then fails in a page that stays on the old
+code). So each tab listens for the take-over itself (`controllerchange`): a tab that has not been started reloads, a
+started one shows the notice. vite-plugin-pwa alone reloads only the tabs it had already told of the waiting
+version, and a tab opened a moment before was left on the old page with no notice (found in review, with real builds).
+
+**Reload always reloads.** If no take-over follows within 2 s (nothing was waiting after all, or the page is a first
+visit the old copy was not serving), the button reloads the page plainly. If the page is still there 4 s after taking
+a version by itself, it reloads plainly too, or shows the notice if the user has started meanwhile.
 
 ### Builder's calls
 
