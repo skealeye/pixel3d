@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { DEFAULTS, cornerTouches, type Grid, type Settings } from '@pixel3d/core';
-  import { app, pushUndo, setting, toast, ui } from '../state.svelte';
+  import { app, pushUndo, setMeasure, setting, toast, ui } from '../state.svelte';
   import { pieceCount, piecesNote, removeStrays } from '../actions.svelte';
   import { previewShown } from '../perf';
   import { fmt, gridLabel, gridStep, toUnit } from '../units';
@@ -9,6 +9,7 @@
   import { ModelBuilder } from './modelBuilder';
   import { canPreview, loadShapes, previewOf } from './previewMesh';
   import { artFrame, handlesOf, modelToAnchor } from './handles';
+  import { TAP_PX, span, spanText, type Vec3 } from './measure';
   import { register } from '../hook';
 
   let main: HTMLElement;
@@ -44,6 +45,44 @@
     else ui.dims = dims ? `${dims.size} ${dims.note}` : '';
   });
   const unit = $derived(app.settings.size.unit);
+
+  /**
+   * The Measure tool's points: none, the first, or both ends. In the model frame, so they stay on the model when it
+   * is re-centred on the plate or turned to a new print orientation.
+   */
+  let ends = $state.raw<Vec3[]>([]);
+  /** Where a click would land right now (the dot under the cursor), in the model frame. */
+  let hover = $state.raw<Vec3 | null>(null);
+  /** Bumped after every frame drawn while measuring: the dots, the line and the readout follow the camera. */
+  let frames = $state(0);
+  const measured = $derived(ends.length === 2 ? span(ends[0]!, ends[1]!) : null);
+  const readout = $derived(measured ? spanText(measured, unit) : null);
+  /** What is laid over the canvas while measuring, in its pixels: the dots, the hover dot, the line and the readout's place. */
+  const overlay = $derived.by(() => {
+    void frames;
+    const v = vp;
+    if (!v || !ui.measure) return null;
+    const at = ends.map((p) => v.screenOf(p)), h = hover ? v.screenOf(hover) : null;
+    const line = at.length === 2 && at.every((p) => p.front) ? ([at[0]!, at[1]!] as const) : null;
+    return { dots: at.filter((p) => p.front), hover: h?.front ? h : null, line, label: line && labelSpot(line[0], line[1]) };
+  });
+  /**
+   * Where the readout goes (its top middle): under the lower end of the line, so it never sits on an end, or over the
+   * upper end when there is no room below. Kept inside the view sideways.
+   */
+  function labelSpot(a: { x: number; y: number }, b: { x: number; y: number }) {
+    const GAP = 14, TALL = 52, w = main.clientWidth, h = main.clientHeight;
+    const below = Math.max(a.y, b.y) + GAP;
+    return {
+      x: Math.min(Math.max((a.x + b.x) / 2, 125), Math.max(125, w - 125)),
+      y: below + TALL <= h - 8 ? below : Math.max(8, Math.min(a.y, b.y) - GAP - TALL),
+    };
+  }
+  /** The model the points were on is gone or has changed: they would hang in the air. */
+  function clearMeasure() {
+    if (ends.length) ends = [];
+    hover = null;
+  }
   /**
    * Stray pixels (every piece but the largest) and corner-only contacts, for the note. Not on a clicker: its backing
    * bridges islands, and its own warning says whether the cap or the body is split.
@@ -105,13 +144,18 @@
       },
       (message) => { buildError = message; toast(`Couldn't build the model: ${message}`); },
     );
+    v.onRender = () => { if (ui.measure) frames++; };
     vp = v;
     const b = builder;
     const unregister = register({
       viewport: () => ({
         shown: v.shown, cut: ui.cut, grid: { ...ui.grid }, renders: v.renders, size: v.size, buildError, ...v.stats(), highlight: v.highlight(), xray: v.xrayInfo(),
         bounds: v.bounds(), ndc: v.boundsNdc(), handles: v.handleScreen(), gridStep: v.gridStep, clicker: v.clicker(), camera: v.cameraAt(), parts: v.partNames(),
+        // the Measure tool: its points and hover dot in world space, and the distance, mm
+        measure: { on: ui.measure, points: ends.map((p) => v.toWorld(p)), hover: hover && v.toWorld(hover), mm: measured?.mm ?? null },
       }),
+      /** Where a world-space point is on the page. */
+      screenAt: (p: Vec3) => { const r = canvas.getBoundingClientRect(), s = v.screenOf(p, 'world'); return { x: r.left + s.x, y: r.top + s.y }; },
       failNextBuild: () => b.failNextBuild(),
     });
     return () => { unregister(); builder?.dispose(); v.dispose(); vp = builder = undefined; };
@@ -123,9 +167,12 @@
     const grid = app.grid, settings = $state.snapshot(app.settings) as Settings, v = vp;
     void shapesReady;
     if (!v || !builder) return;
-    if (!grid) { builder.cancel(); v.clear(); size = null; warnings = []; last = { grid: null, preview: '', build: '' }; return; }
+    if (!grid) { builder.cancel(); v.clear(); size = null; warnings = []; last = { grid: null, preview: '', build: '' }; untrack(clearMeasure); return; }
     const same = sameGrid(last.grid, grid), fresh = app.source !== lastSource;
     const build = forBuild(settings), pk = previewKey(settings), bk = JSON.stringify(build);
+    // a different picture or a setting that rebuilds the model: a measurement taken on the old one no longer fits.
+    // (Units and the print orientation are not part of the build, so it stays through those.)
+    if (!same || bk !== last.build) untrack(clearMeasure);
     last.grid = grid;
     const clicker = settings.make === 'clicker';
     // a clicker and a flat model are framed very differently, and a new body shape changes the clicker's size
@@ -193,8 +240,11 @@
     if (!vp) return;
     vp.setClickerView(view);
     size = vp.size;
+    // the cap has moved
+    untrack(clearMeasure);
   });
-  $effect(() => { vp?.setCursor(ui.placing ? 'crosshair' : ''); });
+  $effect(() => { vp?.setCursor(ui.placing || ui.measure ? 'crosshair' : ''); });
+  $effect(() => { if (!ui.measure) untrack(clearMeasure); });
 
   /** Model-frame point → anchor; a point on the back half is mirrored onto the front first. Shift snaps it to the half-pixel grid. */
   function anchorAt(x: number, y: number, object: string, snap: boolean) {
@@ -206,6 +256,23 @@
 
   /** The handle being dragged: one undo step, taken when it first moves. */
   let drag: { kind: 'hole' | 'magnet'; i: number; moved: boolean } | null = null;
+  /** Measure: where the press began. Released close by it is a click; further off it was a drag, which turns the view. */
+  let tap: { x: number; y: number } | null = null;
+  /** Measure: the newest pointer position waiting for its hover dot. The pick walks the whole model, so once a frame is plenty. */
+  let aim: { x: number; y: number } | null = null;
+
+  function hoverAt(e: PointerEvent) {
+    // a held button is a drag: no dot while the view turns
+    if (e.buttons) { hoverOff(); return; }
+    const idle = !aim;
+    aim = { x: e.clientX, y: e.clientY };
+    if (idle) requestAnimationFrame(() => {
+      const a = aim;
+      aim = null;
+      if (a && vp && ui.measure) hover = vp.surfacePoint(a.x, a.y);
+    });
+  }
+  function hoverOff() { aim = null; hover = null; }
 
   /** Capture phase, so it runs before the orbit controls see the press. */
   function pointerDown(e: PointerEvent) {
@@ -221,6 +288,8 @@
       }
       return;
     }
+    // measuring: the press may turn the view (orbit stays on), and the handles keep still
+    if (ui.measure) { tap = { x: e.clientX, y: e.clientY }; hoverOff(); return; }
     const h = v.handleAt(e.clientX, e.clientY);
     if (!h) return;
     drag = { ...h, moved: false };
@@ -233,7 +302,8 @@
     const v = vp;
     if (!v) return;
     if (!drag) {
-      if (!ui.placing) v.setCursor(app.grid && v.handleAt(e.clientX, e.clientY) ? 'grab' : '');
+      if (ui.measure) hoverAt(e);
+      else if (!ui.placing) v.setCursor(app.grid && v.handleAt(e.clientX, e.clientY) ? 'grab' : '');
       return;
     }
     const p = v.onTop(e.clientX, e.clientY);
@@ -245,11 +315,18 @@
     else if (drag.i < s.magnets.at.length) s.magnets.at[drag.i] = a;
   }
 
-  function pointerUp() {
+  function pointerUp(e: PointerEvent) {
     const v = vp;
     if (!v) return;
     if (drag) { drag = null; v.setHold(false); v.setCursor(''); }
     else v.setOrbit(true);
+    const t = tap;
+    tap = null;
+    // Measure: a press let go where it began is a click. Esc or M meanwhile ended the tool, and a cancelled press is no click
+    if (!t || !ui.measure || e.type !== 'pointerup' || Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_PX) return;
+    const p = v.surfacePoint(e.clientX, e.clientY);
+    // a click beside the model changes nothing; a third click starts the next measurement
+    if (p) ends = ends.length === 2 ? [p] : [...ends, p];
   }
 
   function resizeDown(e: PointerEvent) { resizer.setPointerCapture(e.pointerId); resizing = true; }
@@ -261,7 +338,23 @@
 </script>
 
 <main bind:this={main}>
-  <canvas id="view" bind:this={canvas} onpointerdowncapture={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp}></canvas>
+  <canvas id="view" bind:this={canvas} onpointerdowncapture={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={pointerUp}
+    onpointerleave={hoverOff} onwheel={hoverOff}></canvas>
+  <!-- not in the mockup: the Measure tool's dots, line and readout, laid over the canvas so they keep their size at any zoom -->
+  {#if overlay}
+    <svg class="measure" id="measure" aria-hidden="true">
+      {#if overlay.line}
+        {@const [a, b] = overlay.line}
+        <line class="mhalo" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+        <line class="mline" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+      {/if}
+      {#if overlay.hover}<circle class="mhover" cx={overlay.hover.x} cy={overlay.hover.y} r="4" />{/if}
+      {#each overlay.dots as d, i (i)}<circle class="mdot" cx={d.x} cy={d.y} r="4.5" />{/each}
+    </svg>
+    {#if overlay.label && readout}
+      <div class="mlabel" id="measureLabel" role="status" style:left="{overlay.label.x}px" style:top="{overlay.label.y}px"><b>{readout.main}</b><span>{readout.split}</span></div>
+    {/if}
+  {/if}
   <div id="resizer" title="Drag to resize" role="separator" aria-orientation="vertical" class:drag={resizing} bind:this={resizer}
     onpointerdown={resizeDown} onpointermove={resizeMove} onpointerup={() => (resizing = false)} onpointercancel={() => (resizing = false)}></div>
   <div class="vtools">
@@ -284,6 +377,7 @@
       </div>
     </div>
     <button class="btn" id="cutBtn" class:on={ui.cut} title="Slice the model in half to see inside" onclick={() => (ui.cut = !ui.cut)}>Cut view</button>
+    <button class="btn" id="measureBtn" class:on={ui.measure} disabled={!app.grid} title="Measure between two points on the model (M)" onclick={() => setMeasure(!ui.measure)}>Measure</button>
   </div>
   <div class="note" id="note" style:display={ui.cut || strays || warnings.length ? 'block' : 'none'}>
     {#each warnings as w, i (w)}{#if i}<br>{/if}<span class="warn">{w}</span>{/each}
@@ -294,7 +388,7 @@
       <span class="warn">{strays.n} separate pieces. {strays.pixels} stray pixel{strays.pixels > 1 ? 's' : ''} (outlined in red in the image) don't share an edge with the rest, so they would print as loose parts.{strays.corners ? " Pixels that touch only at a corner don't count as joined." : ''} Paint pixels to connect them, or remove them.</span><br><button class="btn small" id="removeStrays" onclick={removeStrays}>Remove strays</button>
     {/if}
   </div>
-  <div class="mode" id="mode" style:display={ui.placing ? 'block' : 'none'}>Click the model to place a magnet. Hold Shift to snap to the pixel grid. Press Esc to cancel.</div>
+  <div class="mode" id="mode" style:display={ui.placing || ui.measure ? 'block' : 'none'}>{#if ui.measure}Click two points on the model to measure. A click near a corner snaps to it. Press Esc to stop.{:else}Click the model to place a magnet. Hold Shift to snap to the pixel grid. Press Esc to cancel.{/if}</div>
   {#if size && dims}
     <div class="dims" id="dims"><b>{dims.size}</b>&nbsp; <span class:warn={dims.warn}>{dims.note}</span></div>
   {/if}

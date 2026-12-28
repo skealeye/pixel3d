@@ -135,7 +135,19 @@ main { grid-area: view; position: relative; min-width: 0; min-height: 0; overflo
 }
 .dims { bottom: 12px; left: 12px; }
 .dims b { color: var(--text); font-weight: 500; }
-.mode { bottom: 12px; left: 50%; transform: translateX(-50%); border-left: 3px solid var(--gold); color: var(--text); display: none; }
+/* the hint sits above the bottom row, so it never lies on the size readout or the grid's scale */
+.mode { bottom: 54px; left: 50%; transform: translateX(-50%); border-left: 3px solid var(--gold); color: var(--text); display: none; }
+/* Measure: dots, a line and the readout laid over the 3D view. Clicks pass through them to the canvas */
+.measure { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.measure .mhalo { stroke: #16181c; stroke-width: 5; stroke-linecap: round; opacity: .8; }
+.measure .mline { stroke: #ffd36b; stroke-width: 2; stroke-linecap: round; }
+.measure .mdot { fill: #ffd36b; stroke: #16181c; stroke-width: 1.5; }
+.measure .mhover { fill: #ffd36b55; stroke: #ffd36b; stroke-width: 1.5; }
+.mlabel {
+  position: absolute; transform: translateX(-50%); pointer-events: none; white-space: nowrap; text-align: center;
+  background: #23272ef2; border: 1px solid var(--line); border-radius: var(--r-s); padding: 5px 10px; color: var(--muted); font-size: 12px;
+}
+.mlabel b { display: block; color: var(--text); font-size: 14px; font-weight: 600; }
 .note {
   position: absolute; top: 12px; right: 12px; max-width: 280px; background: #23272ee6;
   border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: var(--r-s);

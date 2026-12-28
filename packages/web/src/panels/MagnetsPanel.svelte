@@ -13,6 +13,7 @@
   function place() {
     if (!app.grid) { ui.placing = false; return; }
     ui.placing = !ui.placing;
+    if (ui.placing) ui.measure = false;
   }
 </script>
 

@@ -69,7 +69,7 @@ Each has a test in Task 2.
   `screenAt(world: Vec3): { x, y }` (page px)
 - DOM: `#measureBtn`, `#mode` (hint), `#measure` (svg: `.mdot`, `.mline`, `.mhover`), `#measureLabel`
 
-- [ ] **Step 1:** Write `measure.spec.ts` on a generated opaque 4 × 3 px image (bounds corners are model corners):
+- [x] **Step 1:** Write `measure.spec.ts` on a generated opaque 4 × 3 px image (bounds corners are model corners):
   1. button and hint: off by default, `#measureBtn` disabled with no image; on shows the hint and the `on` class; M toggles; Esc turns it off
   2. two clicks 0.5 mm inside two top corners measure the full width: points equal the corners, readout
      `40.0 mm · 1.57 in` / `width 40.0 · height 0.0 · thickness 0.0 mm`, two `.mdot` and one `.mline`
@@ -83,11 +83,11 @@ Each has a test in Task 2.
   10. the fast preview (build failed): a corner click snaps
   11. a print-orientation change keeps the measurement and its numbers
   12. placing a magnet turns Measure off; a phone-sized window turns it off and shows no overlay
-- [ ] **Step 2:** Run `npx playwright test -c packages/web measure`. Expected: every test fails (no `#measureBtn`).
-- [ ] **Step 3:** Implement: `ui.measure`; the three `Viewport` methods and `onRender`; the pane's points, click and hover
+- [x] **Step 2:** Run `npx playwright test -c packages/web measure`. Expected: every test fails (no `#measureBtn`).
+- [x] **Step 3:** Implement: `ui.measure`; the three `Viewport` methods and `onRender`; the pane's points, click and hover
   handling, overlay, label, hint, hook; M and Esc in `App.svelte`; `MagnetsPanel` turns it off; styles.
-- [ ] **Step 4:** Run the measure tests, then `npm test`, `npm run typecheck`, `npm run test:e2e`. Expected: all pass.
-- [ ] **Step 5:** Commit.
+- [x] **Step 4:** Run the measure tests, then `npm test`, `npm run typecheck`, `npm run test:e2e`. Expected: all pass.
+- [x] **Step 5:** Commit.
 
 ### Task 3: README and version
 

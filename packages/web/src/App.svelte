@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { VERSION, type Edit } from '@pixel3d/core';
-  import { redo, app, toast, ui, undo, stopPicking } from './state.svelte';
+  import { redo, app, setMeasure, toast, ui, undo, stopPicking } from './state.svelte';
   import { BRUSHES } from './brush';
   import { compactEdits } from './pipeline';
   import { listen } from './load';
@@ -103,16 +103,20 @@
     setTool: (t: typeof ui.tool, hex = '#000000') => { ui.tool = t; setBrush(hex); },
   }));
 
+  // Measure needs a model to click on and the PC layout: it ends when either goes
+  $effect(() => { if (ui.phone || !app.grid) ui.measure = false; });
+
   const typing = (t: EventTarget | null) =>
     t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t instanceof HTMLInputElement && /^(text|url|search|number)$/.test(t.type)) || t.classList.contains('num'));
 
   function keydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       // first Esc closes what is open (a popover, the Batch dialog, which closes itself) or cancels a mode
-      const busy = !!ui.popover || ui.batch || ui.cropping || ui.placing || ui.picking;
+      const busy = !!ui.popover || ui.batch || ui.cropping || ui.placing || ui.picking || ui.measure;
       ui.popover = null;
       ui.cropping = false;
       ui.placing = false;
+      ui.measure = false;
       stopPicking();
       // only an Esc nothing else used clears the Select tool's selection (R26); Paint keeps its brush
       if (!busy && !ui.editor && ui.tool === 'select') ui.sel = null;
@@ -129,8 +133,13 @@
       else if (k === ']') ui.brush = BRUSHES[Math.min(BRUSHES.length - 1, i + 1)]!;
       return;
     }
-    if (!(e.ctrlKey || e.metaKey) || typing(e.target)) return;
     const k = e.key.toLowerCase();
+    // M: the preview's Measure tool (PC; setMeasure turns down a phone and an empty view)
+    if (k === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !ui.batch && !typing(e.target) && !(e.target instanceof HTMLSelectElement)) {
+      setMeasure(!ui.measure);
+      return;
+    }
+    if (!(e.ctrlKey || e.metaKey) || typing(e.target)) return;
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
     else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
   }

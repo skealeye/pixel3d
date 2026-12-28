@@ -47,6 +47,8 @@ export const ui = $state({
   cropping: false,
   /** Magnet placement mode: the next click on the model drops a magnet. Esc cancels. */
   placing: false,
+  /** The Measure tool is on (PC preview): two clicks on the model give the distance between them. Esc or M ends it. */
+  measure: false,
   cut: false,
   /** How a clicker is shown: Assembled (default, with the press preview) or Apart (as printed). A view, not a setting. */
   clkView: 'assembled' as 'assembled' | 'apart',
@@ -77,6 +79,12 @@ export const ui = $state({
   tab: 'draw' as 'draw' | '3d',
   toast: { text: '', n: 0 },
 });
+
+/** Switch the Measure tool. It needs a model and the PC layout, and it takes the clicks magnet placing would. */
+export function setMeasure(on: boolean) {
+  ui.measure = on && !!app.grid && !ui.phone;
+  if (ui.measure) ui.placing = false;
+}
 
 export function toast(text: string) {
   ui.toast = { text, n: ui.toast.n + 1 };

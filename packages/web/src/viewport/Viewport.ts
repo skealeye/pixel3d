@@ -4,6 +4,7 @@ import { MX, type Model } from '@pixel3d/core';
 import { previewMeshes, type Preview } from './previewMesh';
 import { handleMeshes, type Handle } from './handles';
 import { press } from './press';
+import { SNAP_PX, nearestVertex, snapReach } from './measure';
 
 /** `step`: one grid square, mm (10 mm, or half an inch). */
 export interface GridOptions { on: boolean; color: string; opacity: number; step?: number }
@@ -37,6 +38,8 @@ export class Viewport {
   shown: 'none' | 'preview' | 'model' = 'none';
   /** Size of what is shown, mm, after rotation. */
   size: Size | null = null;
+  /** Called after every frame drawn: what is laid over the canvas (the Measure tool's dots and line) follows the camera. */
+  onRender: (() => void) | null = null;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -264,6 +267,51 @@ export class Viewport {
     return { x: p.x, y: p.y, object: (hit.object.userData.object as string | undefined) ?? 'main' };
   }
 
+  /**
+   * The Measure tool's pick: the model surface under a page point, in the model frame, moved onto a corner of the
+   * model when one is within `snapPx` of it on screen. Cut view only offers the half it shows.
+   */
+  surfacePoint(clientX: number, clientY: number, snapPx = SNAP_PX): Vec3 | null {
+    this.aim(clientX, clientY);
+    const cut = this.cut ? this.cutPlane : null;
+    // three's ray test knows nothing of clipping: skip what the cut has removed
+    const hit = this.ray.intersectObjects(this.meshes, false).find((h) => !cut || cut.distanceToPoint(h.point) >= -1e-6);
+    if (!hit) return null;
+    const depth = hit.point.clone().sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3()));
+    const at = hit.point.toArray(), m = new THREE.Matrix4();
+    const shown = cut ? (x: number, y: number, z: number) => cut.normal.x * x + cut.normal.y * y + cut.normal.z * z + cut.constant >= -1e-6 : undefined;
+    let reach = snapReach(depth, this.camera.fov, this.canvas.getBoundingClientRect().height, snapPx), corner: Vec3 | null = null;
+    for (const o of this.meshes) {
+      if (!(o instanceof THREE.Mesh)) continue;
+      if (o instanceof THREE.InstancedMesh) {
+        // the fast preview: one box per pixel, and only the box that was hit can have a corner this close
+        if (o !== hit.object || hit.instanceId === undefined) continue;
+        o.getMatrixAt(hit.instanceId, m);
+        m.premultiply(o.matrixWorld);
+      } else m.copy(o.matrixWorld);
+      const near = nearestVertex((o.geometry as THREE.BufferGeometry).getAttribute('position').array, m.elements, at, reach, shown);
+      if (near) { corner = near.point; reach = near.dist; }
+    }
+    return this.pivot.worldToLocal(new THREE.Vector3(...(corner ?? at))).toArray();
+  }
+
+  /** A model-frame point in world space. */
+  toWorld(p: Vec3): Vec3 {
+    this.holder.updateMatrixWorld(true);
+    return this.pivot.localToWorld(new THREE.Vector3(...p)).toArray();
+  }
+
+  /**
+   * Where a point is drawn, in CSS pixels from the canvas's top left corner; `front` is false behind the camera.
+   * The point is in the model frame, or in world space.
+   */
+  screenOf(p: Vec3, frame: 'model' | 'world' = 'model'): { x: number; y: number; front: boolean } {
+    const r = this.canvas.getBoundingClientRect();
+    this.camera.updateMatrixWorld(true);
+    const v = new THREE.Vector3(...(frame === 'model' ? this.toWorld(p) : p)).project(this.camera);
+    return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height, front: v.z < 1 };
+  }
+
   /** The handle under a page point. */
   handleAt(clientX: number, clientY: number): { kind: 'hole' | 'magnet'; i: number } | null {
     this.aim(clientX, clientY);
@@ -365,6 +413,7 @@ export class Viewport {
     this.renderer.render(this.scene, this.camera);
     this.renders++;
     this.dirty = false;
+    this.onRender?.();
   }
 
   private resize() {
