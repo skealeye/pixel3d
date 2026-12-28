@@ -48,6 +48,13 @@ Why 518: Windows keeps blocks of ports from 1024 up for itself, different after 
 inside one. It never takes ports below 1024. Up to v0.2.68 the address was http://localhost:5180/; the browser keeps
 favorite colors per address, so ones saved there do not show under the new one.
 
+## Match filaments and count spools
+
+Double-click `tools/filament-matcher.html`: one file, no install, works offline. Drop in a 3MF or a picture and it lists the
+closest Bambu Lab filaments for each color, what you already have, and links to buy the rest. My filaments keeps your spool
+counts, where each spool is, and other brands. It saves in the browser you open it in; use Back up to keep a copy in a file.
+After a Bambu Studio update, `node tools/update-filaments.mjs` refreshes the filament list from it.
+
 ## Commands
 
 Build the CLI once with `npm install && npm run build:cli` (output: `packages/cli/dist/px3d.mjs`).

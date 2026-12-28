@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filament matcher</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#eef0ee, #171a1a); --card: light-dark(#fff, #212626); --ink: light-dark(#1b2222, #e8edeb);
+  --dim: light-dark(#586462, #9aa8a5); --line: light-dark(#cfd6d3, #38403f); --go: light-dark(#08704a, #4fcf98); --go-ink: light-dark(#fff, #0c1f17);
+  --warn: light-dark(#9a4a00, #f0ac62); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+header, main { max-width: 1080px; margin: 0 auto; padding: 16px; }
+header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding-bottom: 0; }
+h1 { font-size: 20px; margin: 0; } h2 { font-size: 16px; margin: 0; }
+button, input, select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+button { cursor: pointer; } button:hover { border-color: var(--dim); }
+:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+button.main { background: var(--go); color: var(--go-ink); border-color: var(--go); font-weight: 600; }
+button[aria-pressed=true], button[aria-selected=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+a { color: var(--go); }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.push { margin-left: auto; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+.drop { border: 2px dashed var(--dim); text-align: center; padding: 22px; } .drop.over { border-color: var(--go); }
+.dim { color: var(--dim); font-size: 13px; } .warn { color: var(--warn); } .have { color: var(--go); font-weight: 600; }
+.sw { display: inline-block; flex: none; width: 34px; height: 34px; border-radius: 6px; border: 1px solid light-dark(#0004, #fff5); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.sw.big { width: 56px; height: 56px; }
+.item { display: grid; grid-template-columns: auto 34px minmax(150px, 1fr) auto; gap: 6px 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.item .side { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: flex-end; }
+.count { display: inline-flex; align-items: center; gap: 4px; } .count button { width: 32px; padding: 4px 0; } .count b { min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+.stock .item { grid-template-columns: 34px minmax(150px, 1fr) auto; }
+.stock input { width: 130px; padding: 3px 8px; }
+details summary { cursor: pointer; } .types { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; } .types label { white-space: nowrap; }
+#banner { position: sticky; top: 0; z-index: 2; } #banner:empty { display: none; }
+.empty { text-align: center; color: var(--dim); padding: 26px; }
+@media (max-width: 640px) { .item, .stock .item { grid-template-columns: auto 34px 1fr; } .stock .item { grid-template-columns: 34px 1fr; } .item .side { grid-column: 1 / -1; justify-content: flex-start; } }
+@media print { :root { color-scheme: light; } header, .noprint, #view > :not(#summary) { display: none !important; } .card { border: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Filament matcher</h1>
+  <div class="row" role="tablist" id="tabs"></div>
+  <div class="row push"><button id="backup">Back up</button><button id="restore">Restore</button><input type="file" id="restoreFile" accept=".json" hidden></div>
+</header>
+<main><div id="banner" class="card warn" role="status"></div><div id="view"></div></main>
+
+<script type="application/json" id="catalog">
+[
+["ABS","White","40100",["ffffff"],0],
+["ABS","Black","40101",["000000"],0],
+["ABS","Silver","40102",["87909a"],0],
+["ABS","Red","40200",["d32941"],0],
+["ABS","Orange","40300",["ff6a13"],0],
+["ABS","Yellow","40400",["fce900"],0],
+["ABS","Beige","40401",["dfd1a7"],0],
+["ABS","Tangerine Yellow","40402",["ffc72c"],0],
+["ABS","Bambu Green","40500",["00ae42"],0],
+["ABS","Mint","40501",["7ae1bf"],0],
+["ABS","Olive","40502",["789d4a"],0],
+["ABS","Blue","40600",["0a2ca5"],0],
+["ABS","Azure","40601",["489fdf"],0],
+["ABS","Navy Blue","40602",["0c2340"],0],
+["ABS","Purple","40700",["af1685"],0],
+["ABS","Lavender","40701",["7248bd"],0],
+["ABS-GF","White","41100",["ffffff"],0],
+["ABS-GF","Black","41101",["000000"],0],
+["ABS-GF","Gray","41102",["c6c6c6"],0],
+["ABS-GF","Red","41200",["e83100"],0],
+["ABS-GF","Orange","41300",["f48438"],0],
+["ABS-GF","Yellow","41400",["ffe133"],0],
+["ABS-GF","Green","41500",["61bf36"],0],
+["ABS-GF","Blue","41600",["0c3b95"],0],
+["ASA","White","45100",["fffaf2"],0],
+["ASA","Black","45101",["000000"],0],
+["ASA","Gray","45102",["8a949e"],0],
+["ASA","Red","45200",["e02928"],0],
+["ASA","Green","45500",["00a6a0"],0],
+["ASA","Blue","45600",["2140b4"],0],
+["ASA Aero","White","46100",["f5f1dd"],0],
+["ASA-CF","Black","46101",["000000"],0],
+["PA6-CF","Black","72100",["000000"],0],
+["PA6-GF","White","72102",["eaeae4"],0],
+["PA6-GF","Gray","72103",["353533"],0],
+["PA6-GF","Black","72104",["000000"],0],
+["PA6-GF","Orange","72200",["ff4800"],0],
+["PA6-GF","Yellow","72400",["ffce00"],0],
+["PA6-GF","Lime","72500",["c5ed48"],0],
+["PA6-GF","Blue","72600",["75aed8"],0],
+["PA6-GF","Brown","72800",["5b492f"],0],
+["PAHT-CF","Black","70100",["000000"],0],
+["PC","White","60100",["ffffff"],0],
+["PC","Black","60101",["000000"],0],
+["PC","Clear Black","60102",["686865"],1],
+["PC","Transparent","60103",["000000"],1],
+["PC FR","Black","63100",["000000"],0],
+["PC FR","White","63101",["ffffff"],0],
+["PC FR","Gray","63102",["a8a8aa"],0],
+["PET-CF","Black","71100",["000000"],0],
+["PETG Basic","Black","30105",["000000"],0],
+["PETG Basic","White","30106",["ffffff"],0],
+["PETG Basic","Gray","30107",["7f7e83"],0],
+["PETG Basic","Misty Blue","30108",["688197"],0],
+["PETG Basic","Red","30201",["d6001c"],0],
+["PETG Basic","Orange","30301",["ff671f"],0],
+["PETG Basic","Yellow","30402",["fce300"],0],
+["PETG Basic","Dark Beige","30403",["dbc8b6"],0],
+["PETG Basic","Green","30502",["009639"],0],
+["PETG Basic","Pine Green","30503",["034638"],0],
+["PETG Basic","Reflex Blue","30603",["001489"],0],
+["PETG Basic","Navy Blue","30604",["0086d6"],0],
+["PETG Basic","Dark Brown","30800",["4f2c1d"],0],
+["PETG HF","White","33100",["ffffff"],0],
+["PETG HF","Gray","33101",["adb1b2"],0],
+["PETG HF","Black","33102",["000000"],0],
+["PETG HF","Dark Gray","33103",["515151"],0],
+["PETG HF","Red","33200",["bc0900"],0],
+["PETG HF","Orange","33300",["f75403"],0],
+["PETG HF","Yellow","33400",["ffd00b"],0],
+["PETG HF","Cream","33401",["f9dfb9"],0],
+["PETG HF","Green","33500",["00ae42"],0],
+["PETG HF","Lime Green","33501",["6ee53c"],0],
+["PETG HF","Forest Green","33502",["39541a"],0],
+["PETG HF","Blue","33600",["002e96"],0],
+["PETG HF","Lake Blue","33601",["1f79e5"],0],
+["PETG HF","Peanut Brown","33801",["875718"],0],
+["PETG Matte","White","35100",["ffffff"],0],
+["PETG Matte","Black","35101",["000000"],0],
+["PETG Matte","Gray","35102",["7f7e83"],0],
+["PETG Matte","Lime","35500",["c0df16"],0],
+["PETG Matte","Avocado Green","35501",["bce194"],0],
+["PETG Matte","Baby Blue","35600",["b9d9eb"],0],
+["PETG Matte","Pink","35700",["fabbcb"],0],
+["PETG Matte","Violet","35702",["a7a4e0"],0],
+["PETG Translucent","Translucent Gray","32100",["8e8e8e"],1],
+["PETG Translucent","Clear","32101",["000000"],1],
+["PETG Translucent","Translucent Pink","32200",["f9c1bd"],1],
+["PETG Translucent","Translucent Orange","32300",["ff911a"],1],
+["PETG Translucent","Translucent Olive","32500",["748c45"],1],
+["PETG Translucent","Translucent Teal","32501",["77edd7"],1],
+["PETG Translucent","Translucent Light Blue","32600",["61b0ff"],1],
+["PETG Translucent","Translucent Purple","32700",["d6abff"],1],
+["PETG Translucent","Translucent Brown","32800",["c9a381"],1],
+["PETG-CF","Black","31100",["000000"],0],
+["PETG-CF","Titan Gray","31101",["565656"],0],
+["PETG-CF","Brick Red","31200",["9f332a"],0],
+["PETG-CF","Malachite Green","31500",["16b08e"],0],
+["PETG-CF","Indigo Blue","31600",["324585"],0],
+["PETG-CF","Violet Purple","31700",["583061"],0],
+["PLA Aero","White","14102",["ffffff"],0],
+["PLA Aero","Black","14103",["000000"],0],
+["PLA Aero","Gray","14104",["cdceca"],0],
+["PLA Basic","Jade White","10100",["ffffff"],0],
+["PLA Basic","Black","10101",["000000"],0],
+["PLA Basic","Silver","10102",["a6a9aa"],0],
+["PLA Basic","Gray","10103",["8e9089"],0],
+["PLA Basic","Light Gray","10104",["d1d3d5"],0],
+["PLA Basic","Dark Gray","10105",["545454"],0],
+["PLA Basic","Red","10200",["c12e1f"],0],
+["PLA Basic","Beige","10201",["f7e6de"],0],
+["PLA Basic","Magenta","10202",["ec008c"],0],
+["PLA Basic","Pink","10203",["f55a74"],0],
+["PLA Basic","Hot Pink","10204",["f5547c"],0],
+["PLA Basic","Maroon Red","10205",["9d2235"],0],
+["PLA Basic","Orange","10300",["ff6a13"],0],
+["PLA Basic","Pumpkin Orange","10301",["ff9016"],0],
+["PLA Basic","Yellow","10400",["f4ee2a"],0],
+["PLA Basic","Gold","10401",["e4bd68"],0],
+["PLA Basic","Sunflower Yellow","10402",["fec600"],0],
+["PLA Basic","Bambu Green","10501",["00ae42"],0],
+["PLA Basic","Mistletoe Green","10502",["3f8e43"],0],
+["PLA Basic","Bright Green","10503",["becf00"],0],
+["PLA Basic","Blue","10601",["0a2989"],0],
+["PLA Basic","Blue Gray","10602",["5b6579"],0],
+["PLA Basic","Cyan","10603",["0086d6"],0],
+["PLA Basic","Cobalt Blue","10604",["0056b8"],0],
+["PLA Basic","Turquoise","10605",["00b1b7"],0],
+["PLA Basic","Purple","10700",["5e43b7"],0],
+["PLA Basic","Indigo Purple","10701",["482960"],0],
+["PLA Basic","Brown","10800",["9d432c"],0],
+["PLA Basic","Bronze","10801",["847d48"],0],
+["PLA Basic","Cocoa Brown","10802",["6f5034"],0],
+["PLA Basic","Arctic Whisper","10900",["9cdbd9","ffffff"],0],
+["PLA Basic","Solar Breeze","10901",["e94b3c","ffffff"],0],
+["PLA Basic","Ocean to Meadow","10902",["307fe2","54ff9b"],0],
+["PLA Basic","Pink Citrus","10903",["f78f77","e4505a"],0],
+["PLA Basic","Mint Lime","10904",["b6ff43","4ec939"],0],
+["PLA Basic","Blueberry Bubblegum","10905",["6fcaef","8573dd"],0],
+["PLA Basic","Dusk Glare","10906",["ce4406","ed9558"],0],
+["PLA Basic","Cotton Candy Cloud","10907",["e7c1d5","8ec9e9"],0],
+["PLA Dynamic","UV Color Changing - White to Coral","15100",["ffffff"],0],
+["PLA Galaxy","Brown","13203",["684a43"],0],
+["PLA Galaxy","Green","13503",["3b665e"],0],
+["PLA Galaxy","Nebulae","13504",["424379"],0],
+["PLA Galaxy","Purple","13602",["594177"],0],
+["PLA Glow","Glow Pink","15200",["f17b8f"],0],
+["PLA Glow","Glow Orange","15300",["ff9d5b"],0],
+["PLA Glow","Glow Yellow","15400",["f8ff80"],0],
+["PLA Glow","Glow Green","15500",["a1ffac"],0],
+["PLA Glow","Glow Blue","15600",["7ac0e9"],0],
+["PLA Lite","Black","16100",["000000"],0],
+["PLA Lite","Gray","16101",["999d9d"],0],
+["PLA Lite","Dark Gray","16102",["8c8b8c"],0],
+["PLA Lite","White","16103",["ffffff"],0],
+["PLA Lite","Red","16200",["c6001a"],0],
+["PLA Lite","Orange","16301",["ff671f"],0],
+["PLA Lite","Yellow","16400",["efe255"],0],
+["PLA Lite","Sunflower Yellow","16401",["ffb549"],0],
+["PLA Lite","Green","16501",["00bb31"],0],
+["PLA Lite","Cyan","16600",["4dafda"],0],
+["PLA Lite","Blue","16601",["004ea8"],0],
+["PLA Lite","Matte Beige","16700",["ecc3b2"],0],
+["PLA Lite","Cocoa Brown","16800",["745335"],0],
+["PLA Marble","White Marble","13103",["f7f3f0"],0],
+["PLA Marble","Red Granite","13201",["ad4e38"],0],
+["PLA Matte","Ivory White","11100",["ffffff"],0],
+["PLA Matte","Charcoal","11101",["000000"],0],
+["PLA Matte","Ash Gray","11102",["9b9ea0"],0],
+["PLA Matte","Bone White","11103",["cbc6b8"],0],
+["PLA Matte","Nardo Gray","11104",["757575"],0],
+["PLA Matte","Scarlet Red","11200",["de4343"],0],
+["PLA Matte","Sakura Pink","11201",["e8afcf"],0],
+["PLA Matte","Dark Red","11202",["bb3d43"],0],
+["PLA Matte","Terracotta","11203",["b15533"],0],
+["PLA Matte","Plum","11204",["950051"],0],
+["PLA Matte","Mandarin Orange","11300",["f99963"],0],
+["PLA Matte","Lemon Yellow","11400",["f7d959"],0],
+["PLA Matte","Desert Tan","11401",["e8dbb7"],0],
+["PLA Matte","Grass Green","11500",["61c680"],0],
+["PLA Matte","Dark Green","11501",["68724d"],0],
+["PLA Matte","Apple Green","11502",["c2e189"],0],
+["PLA Matte","Marine Blue","11600",["0078bf"],0],
+["PLA Matte","Ice Blue","11601",["a3d8e1"],0],
+["PLA Matte","Dark Blue","11602",["042f56"],0],
+["PLA Matte","Sky Blue","11603",["56b7e6"],0],
+["PLA Matte","Lilac Purple","11700",["ae96d4"],0],
+["PLA Matte","Latte Brown","11800",["d3b7a7"],0],
+["PLA Matte","Dark Brown","11801",["7d6556"],0],
+["PLA Matte","Dark Chocolate","11802",["4d3324"],0],
+["PLA Matte","Caramel","11803",["ae835b"],0],
+["PLA Metal","Iron Gray Metallic","13100",["43403d"],0],
+["PLA Metal","Iridium Gold Metallic","13400",["b39b84"],0],
+["PLA Metal","Oxide Green Metallic","13500",["1d7c6a"],0],
+["PLA Metal","Cobalt Blue Metallic","13600",["39699e"],0],
+["PLA Metal","Copper Brown Metallic","13800",["aa6443"],0],
+["PLA Pure","Pure White","17100",["ffffff"],0],
+["PLA Pure","Absolute Black","17101",["000000"],0],
+["PLA Pure","Milky Pink","17200",["f7ced7"],0],
+["PLA Pure","Apricot","17300",["ffb673"],0],
+["PLA Pure","Baby Blue","17600",["a4dbe8"],0],
+["PLA Silk","Silver","13104",["eaeceb"],0],
+["PLA Silk","White","13105",["ffffff"],0],
+["PLA Silk","Pink","13202",["eeb1c1"],0],
+["PLA Silk","Copper","13300",["5e4b3c"],0],
+["PLA Silk","Gold","13401",["e5b03d"],0],
+["PLA Silk","Green","13502",["4ce4a0"],0],
+["PLA Silk","Blue","13601",["147bd1"],0],
+["PLA Silk","Purple","13701",["854ce4"],0],
+["PLA Silk","Gilded Rose","13901",["ff9425","c16784"],0],
+["PLA Silk","Midnight Blaze","13902",["0047bb","7d1b49"],0],
+["PLA Silk","Neon City","13903",["0047bb","bb22a3"],0],
+["PLA Silk","Blue Hawaii","13904",["418fde","70c884"],0],
+["PLA Silk","Velvet Eclipse (Black-Red)","13905",["000000","a34342"],0],
+["PLA Silk","South Beach","13906",["f772a4","00918b"],0],
+["PLA Silk","Aurora Purple","13909",["7f3696","006ec9"],0],
+["PLA Silk","Dawn Radiance","13912",["ec984c","6cd4bc","a66eb9","d87694"],0],
+["PLA Silk","Mystic Magenta","13913",["720062","3a913f"],0],
+["PLA Silk","Phantom Blue","13916",["00629b","000000"],0],
+["PLA Silk+","Titan Gray","13108",["5f6367"],0],
+["PLA Silk+","Silver","13109",["c8c8c8"],0],
+["PLA Silk+","White","13110",["ffffff"],0],
+["PLA Silk+","Candy Red","13205",["d02727"],0],
+["PLA Silk+","Rose Gold","13206",["ba9594"],0],
+["PLA Silk+","Pink","13207",["f7ada6"],0],
+["PLA Silk+","Champagne","13404",["f3cfb2"],0],
+["PLA Silk+","Gold","13405",["f4a925"],0],
+["PLA Silk+","Candy Green","13506",["018814"],0],
+["PLA Silk+","Mint","13507",["96dcb9"],0],
+["PLA Silk+","Baby Blue","13603",["a8c6ee"],0],
+["PLA Silk+","Blue","13604",["008bda"],0],
+["PLA Silk+","Purple","13702",["8671cb"],0],
+["PLA Sparkle","Onyx Black Sparkle","13101",["2d2b28"],0],
+["PLA Sparkle","Slate Gray Sparkle","13102",["8e9089"],0],
+["PLA Sparkle","Crimson Red Sparkle","13200",["792b36"],0],
+["PLA Sparkle","Classic Gold Sparkle","13402",["cea629"],0],
+["PLA Sparkle","Alpine Green Sparkle","13501",["3f5443"],0],
+["PLA Sparkle","Royal Purple Sparkle","13700",["483d8b"],0],
+["PLA Tough","White","12100",["f9f7f4"],0],
+["PLA Tough","Black","12101",["25282a"],0],
+["PLA Tough","Gray","12102",["515a6c"],0],
+["PLA Tough","Silver","12103",["898d8d"],0],
+["PLA Tough","Vermilion Red","12200",["dd3c22"],0],
+["PLA Tough","Orange","12300",["ff7f41"],0],
+["PLA Tough","Yellow","12400",["fedb00"],0],
+["PLA Tough","Pine Green","12500",["00482b"],0],
+["PLA Tough","Light Blue","12600",["0085ad"],0],
+["PLA Tough","Lavender Blue","12700",["6667ab"],0],
+["PLA Tough+","Black","12104",["000000"],0],
+["PLA Tough+","Gray","12105",["afb1ae"],0],
+["PLA Tough+","Silver","12106",["959698"],0],
+["PLA Tough+","White","12107",["ffffff"],0],
+["PLA Tough+","Orange","12301",["dc3a27"],0],
+["PLA Tough+","Yellow","12401",["f4d53f"],0],
+["PLA Tough+","Cyan","12601",["009bd8"],0],
+["PLA Translucent","Red","13210",["b50011"],1],
+["PLA Translucent","Cherry Pink","13211",["f5b6cd"],1],
+["PLA Translucent","Orange","13301",["f74e02"],1],
+["PLA Translucent","Mellow Yellow","13410",["f5dbab"],1],
+["PLA Translucent","Light Jade","13510",["96d8af"],1],
+["PLA Translucent","Ice Blue","13610",["b8cde9"],1],
+["PLA Translucent","Blue","13611",["0047bb"],1],
+["PLA Translucent","Teal","13612",["009fa1"],1],
+["PLA Translucent","Purple","13710",["8344b0"],1],
+["PLA Translucent","Lavender","13711",["b8acd6"],1],
+["PLA Wood","White Oak","13106",["d6cca3"],0],
+["PLA Wood","Black Walnut","13107",["4f3f24"],0],
+["PLA Wood","Rosewood","13204",["4c241c"],0],
+["PLA Wood","Ochre Yellow","13403",["c98935"],0],
+["PLA Wood","Classic Birch","13505",["918669"],0],
+["PLA Wood","Clay Brown","13801",["995f11"],0],
+["PLA-CF","Black","14100",["000000"],0],
+["PLA-CF","Lava Gray","14101",["4d5054"],0],
+["PLA-CF","Burgundy Red","14200",["951e23"],0],
+["PLA-CF","Matcha Green","14500",["5c9748"],0],
+["PLA-CF","Jeans Blue","14600",["6e88bc"],0],
+["PLA-CF","Royal Blue","14601",["2842ad"],0],
+["PLA-CF","Iris Purple","14700",["69398e"],0],
+["PPA-CF","Black","73100",["000000"],0],
+["PPS-CF","Black","76100",["000000"],0],
+["PVA","Clear","66400",["f0f1a8"],1],
+["Support for ABS","White","66100",["ffffff"],0],
+["Support for PA/PET","Green","65500",["c0df16"],0],
+["Support for PLA","White","65104",["ffffff"],0],
+["Support for PLA/PETG","Nature","65102",["000000"],1],
+["Support for PLA/PETG","Black","65103",["000000"],0],
+["TPU 85A","Black","51107",["000000"],0],
+["TPU 85A","Rose Beige/Flesh","51201",["f3cfb2"],0],
+["TPU 85A","Neon Orange","51305",["f68b1b"],0],
+["TPU 85A","Light Cyan","51500",["c3e2d6"],0],
+["TPU 85A","Lime Green","51501",["cdea80"],0],
+["TPU 90A","Black","51103",["000000"],0],
+["TPU 90A","White","51105",["ffffff"],0],
+["TPU 90A","Quicksilver","51106",["9ea2a2"],0],
+["TPU 90A","Crystal Blue","51601",["7eb4e1"],1],
+["TPU 90A","Grape Jelly","51700",["d6abff"],1],
+["TPU 90A","Cocoa Brown","51800",["5c4738"],0],
+["TPU 90A","Frozen","51900",["40b6e4","ffffff"],0],
+["TPU 90A","Blaze","51901",["d21b3c","f1aaa8"],0],
+["TPU 95A","White","50100",["ffffff"],0],
+["TPU 95A","Black","50101",["000000"],0],
+["TPU 95A HF","Black","51100",["101820"],0],
+["TPU 95A HF","Gray","51101",["898d8d"],0],
+["TPU 95A HF","White","51102",["ffffff"],0],
+["TPU 95A HF","Red","51200",["c8102e"],0],
+["TPU 95A HF","Yellow","51400",["f3e600"],0],
+["TPU 95A HF","Blue","51600",["0072ce"],0],
+["TPU for AMS","White","53100",["ffffff"],0],
+["TPU for AMS","Black","53101",["000000"],0],
+["TPU for AMS","Gray","53102",["939393"],0],
+["TPU for AMS","Red","53200",["ed0000"],0],
+["TPU for AMS","Yellow","53400",["f9ef41"],0],
+["TPU for AMS","Neon Green","53500",["90ff1a"],0],
+["TPU for AMS","Blue","53600",["5898dd"],0]
+]
+</script>
+
+<script id="logic">
+// Everything that needs no page: packages/web/test/filament-matcher.test.ts runs this block by itself.
+const FM = (() => {
+  const hexOf = (text) => {
+    const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i.exec(String(text).trim());
+    if (!m) return null;
+    return '#' + (m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]).toLowerCase();
+  };
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const labs = new Map();
+  /** sRGB hex to CIE Lab, D65. */
+  function lab(hex) {
+    let v = labs.get(hex);
+    if (v) return v;
+    const [r, g, b] = rgb(hex).map((c) => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const f = (t) => t > 216 / 24389 ? Math.cbrt(t) : (t * 24389 / 27 + 16) / 116;
+    const x = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047), y = f(0.2126729 * r + 0.7151522 * g + 0.072175 * b),
+      z = f((0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883);
+    labs.set(hex, v = [116 * y - 16, 500 * (x - y), 200 * (y - z)]);
+    return v;
+  }
+  /** CIEDE2000 distance between two Lab colors. */
+  function deltaE([L1, a1, b1], [L2, a2, b2]) {
+    const rad = Math.PI / 180, avg7 = ((Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2) ** 7;
+    const G = 0.5 * (1 - Math.sqrt(avg7 / (avg7 + 25 ** 7)));
+    const p1 = a1 * (1 + G), p2 = a2 * (1 + G), C1 = Math.hypot(p1, b1), C2 = Math.hypot(p2, b2);
+    const hue = (b, a) => a === 0 && b === 0 ? 0 : (Math.atan2(b, a) / rad + 360) % 360;
+    const h1 = hue(b1, p1), h2 = hue(b2, p2);
+    let dh = h2 - h1, H = h1 + h2;
+    if (C1 * C2 === 0) dh = 0;
+    else {
+      if (Math.abs(h1 - h2) > 180) H += H < 360 ? 360 : -360;
+      H /= 2;
+      if (dh > 180) dh -= 360; else if (dh < -180) dh += 360;
+    }
+    const dL = L2 - L1, dC = C2 - C1, dH = 2 * Math.sqrt(C1 * C2) * Math.sin(dh / 2 * rad), L = (L1 + L2) / 2, C = (C1 + C2) / 2;
+    const T = 1 - 0.17 * Math.cos((H - 30) * rad) + 0.24 * Math.cos(2 * H * rad) + 0.32 * Math.cos((3 * H + 6) * rad) - 0.2 * Math.cos((4 * H - 63) * rad);
+    const SL = 1 + 0.015 * (L - 50) ** 2 / Math.sqrt(20 + (L - 50) ** 2), SC = 1 + 0.045 * C, SH = 1 + 0.015 * C * T;
+    const RT = -Math.sin(60 * Math.exp(-(((H - 275) / 25) ** 2)) * rad) * 2 * Math.sqrt(C ** 7 / (C ** 7 + 25 ** 7));
+    return Math.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH));
+  }
+  const distance = (a, b) => deltaE(lab(a), lab(b));
+  const closeness = (d) => d < 1 ? 'same color' : d < 3 ? 'very close' : d < 6 ? 'close' : d < 12 ? 'visibly different' : 'poor match';
+
+  const fromCatalog = (rows) => rows.map(([type, name, code, hex, clear]) =>
+    ({ id: 'b:' + code, brand: 'Bambu Lab', type, name, code, hex: hex.map((h) => '#' + h), clear: !!clear }));
+  /** One solid color that can stand for a model color: not a gradient, not see-through, not support material. */
+  const matchable = (f) => f.hex.length === 1 && !f.clear && !/^(support|pva)/i.test(f.type);
+
+  const NEAR = 6;
+  /**
+   * The closest filaments to a color, best first. Filaments on hand always count; others only when their material is in
+   * `types`. mode 'all': by distance alone. 'mine': those on hand that are at least close come first. 'only': on hand only.
+   */
+  function match(hex, filaments, { types, mode, n, stock }) {
+    const have = (f) => (stock.get(f.id) ?? 0) > 0;
+    const found = filaments.filter((f) => matchable(f) && (have(f) || (mode !== 'only' && types.has(f.type))))
+      .map((f) => ({ f, d: distance(hex, f.hex[0]), have: have(f) }));
+    const first = (m) => mode === 'mine' && m.have && m.d < NEAR ? 0 : 1;
+    return found.sort((a, b) => first(a) - first(b) || a.d - b.d || b.have - a.have).slice(0, n);
+  }
+
+  /** The files of a zip whose name passes `want`, as text. */
+  async function unzip(buffer, want) {
+    const v = new DataView(buffer), files = new Map(), bad = () => new Error('This is not a readable 3MF file.');
+    let e = v.byteLength - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw bad();
+    try {
+      for (let i = v.getUint16(e + 10, true), p = v.getUint32(e + 16, true); i > 0; i--) {
+        if (v.getUint32(p, true) !== 0x02014b50) throw bad();
+        const nameLength = v.getUint16(p + 28, true), name = new TextDecoder().decode(new Uint8Array(buffer, p + 46, nameLength));
+        if (want(name)) {
+          const at = v.getUint32(p + 42, true), start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+          const packed = new Blob([new Uint8Array(buffer, start, v.getUint32(p + 20, true))]), method = v.getUint16(p + 10, true);
+          if (method !== 0 && method !== 8) throw bad();
+          files.set(name, await new Response(method ? packed.stream().pipeThrough(new DecompressionStream('deflate-raw')) : packed).text());
+        }
+        p += 46 + nameLength + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+      }
+    } catch { throw bad(); }
+    return files;
+  }
+  const unique = (list) => [...new Set(list.map(hexOf).filter(Boolean))];
+  /** The colors a 3MF names: the slicer project's filaments if it has them, else the model's own materials. */
+  async function colors3mf(buffer) {
+    const files = await unzip(buffer, (n) => /^Metadata\/.*\.config$/i.test(n) || /\.model$/i.test(n));
+    try {
+      const c = unique(JSON.parse(files.get('Metadata/project_settings.config')).filament_colour);
+      if (c.length) return c;
+    } catch { /* not a Bambu or Orca project */ }
+    const text = [...files.values()].join('\n');
+    for (const key of ['extruder_colour', 'filament_colour']) {
+      const c = unique((new RegExp(`^;?\\s*${key}\\s*=\\s*(.+)$`, 'm').exec(text)?.[1] ?? '').split(';'));
+      if (c.length) return c;
+    }
+    return unique([...text.matchAll(/\b(?:display)?color="(#[0-9a-f]{6,8})"/gi)].map((m) => m[1]));
+  }
+  /** A picture's main colors, most used first: shades that are close are counted as one. */
+  function colorsPicture(data, max = 16) {
+    const count = new Map();
+    let total = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      const k = data[i] << 16 | data[i + 1] << 8 | data[i + 2];
+      count.set(k, (count.get(k) ?? 0) + 1); total++;
+    }
+    const hex = (k) => '#' + k.toString(16).padStart(6, '0');
+    let list = [...count];
+    if (list.length > max) { // a photo: gather by coarse color first, each group under its most used shade
+      const bins = new Map();
+      for (const [k, n] of list) {
+        const b = k & 0xf0f0f0, g = bins.get(b) ?? { n: 0, k, top: 0 };
+        g.n += n; if (n > g.top) { g.top = n; g.k = k; }
+        bins.set(b, g);
+      }
+      const kept = [];
+      for (const g of [...bins.values()].sort((a, b) => b.n - a.n)) {
+        const near = kept.find((o) => distance(hex(o.k), hex(g.k)) < 8);
+        if (near) near.n += g.n; else kept.push(g);
+      }
+      list = kept.filter((g) => g.n >= total * 0.003).map((g) => [g.k, g.n]);
+    }
+    return list.sort((a, b) => b[1] - a[1]).slice(0, max).map(([k]) => hex(k));
+  }
+
+  const link = (text) => { try { const u = new URL(String(text).trim()); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
+  const STORE = 'https://us.store.bambulab.com/products/';
+  /** The store's page for each material. */
+  const PAGE = { 'PLA Basic': 'pla-basic-filament', 'PLA Matte': 'pla-matte', 'PLA Silk+': 'pla-silk-upgrade', 'PLA Tough+': 'pla-tough-upgrade', 'PLA Wood': 'pla-wood',
+    'PLA Sparkle': 'pla-sparkle', 'PLA Metal': 'pla-metal', 'PLA Galaxy': 'pla-galaxy', 'PLA Glow': 'pla-glow', 'PLA Marble': 'pla-marble', 'PLA-CF': 'pla-cf', 'PETG HF': 'petg-hf',
+    'PETG Translucent': 'petg-translucent', 'PETG-CF': 'petg-cf', 'TPU 95A HF': 'tpu-95a-hf', 'TPU for AMS': 'tpu-for-ams', PC: 'pc-filament', 'PAHT-CF': 'paht-cf', 'PET-CF': 'pet-cf' };
+  /** Order code to the store's own number for that color (page?id=number). Bambu's table does not hold these; most are from the links on filamentcolors.xyz. */
+  const STORE_ID = {
+    10100: '40475106640008', 10103: '41211562819720', 10105: '42844629008520', 10200: '40475107000456', 10205: '43045591679112',
+    10300: '41201516118152', 10402: '43045596233864', 10502: '41884193030280', 10602: '40475106869384', 10700: '41884191752328',
+    10800: '40475106967688', 11101: '40489681944712', 11102: '40489681813640', 11103: '43292383936648', 11200: '40489682043016',
+    11201: '40489681879176', 11203: '43292384133256', 11204: '43292383969416', 11400: '40489681911944', 11500: '40489681977480',
+    11501: '41884210233480', 11600: '40489682141320', 11601: '40489682075784', 11700: '40489682108552', 11800: '40489682010248',
+    12301: '624483921975980056', 13100: '41150855610504', 13200: '41002885382280', 13204: '43075831988360', 13501: '41002885349512',
+    13504: '41834260103304', 13600: '41002951770248', 13604: '43128679628936', 14100: '41003202248840', 14101: '41145212108936',
+    31700: '41230657945736', 32300: '42720026656904', 32600: '42720023445640', 33100: '42735939846280', 33101: '42735939780744',
+    33200: '42735939584136', 33300: '42735939387528', 33400: '654943233990885377', 51400: '41469410574472', 53100: '43059884720264',
+    53101: '43059884785800', 53102: '43059884753032',
+  };
+  /** Where to buy a filament. exact: that color's own page; otherwise the material's page, or a web search. */
+  function buyLink(f, links) {
+    const own = link(links[f.id] ?? ''), page = f.brand === 'Bambu Lab' && Object.hasOwn(PAGE, f.type) && STORE + PAGE[f.type];
+    if (own) return { url: own, exact: true, text: 'Buy' };
+    if (page && STORE_ID[f.code]) return { url: `${page}?id=${STORE_ID[f.code]}`, exact: true, text: 'Buy' };
+    if (page) return { url: page, exact: false, text: 'Buy (choose color)' };
+    const q = f.brand === 'Bambu Lab' ? `site:us.store.bambulab.com ${f.type} ${f.name} ${f.code}` : `buy ${f.brand} ${f.type} ${f.name} filament`;
+    return { url: 'https://www.google.com/search?q=' + encodeURIComponent(q), exact: false, text: 'Search to buy' };
+  }
+
+  /** Saved data or a backup file, checked field by field; throws when it is not one of ours. */
+  function parseSaved(text) {
+    const o = JSON.parse(text), str = (s) => typeof s === 'string' ? s.slice(0, 500) : '';
+    if (o?.app !== 'filament-matcher' || !Array.isArray(o.items)) throw new Error('This is not a filament matcher backup.');
+    const items = new Map();
+    for (const i of o.items) {
+      const hex = Array.isArray(i?.hex) ? i.hex.map(hexOf) : [];
+      if (!str(i?.id) || !hex.length || hex.includes(null)) throw new Error('This backup is damaged.');
+      items.set(i.id, { id: i.id, brand: str(i.brand), type: str(i.type), name: str(i.name), code: str(i.code), hex, clear: !!i.clear,
+        count: Math.min(999, Math.max(0, Math.floor(Number(i.count)) || 0)), location: str(i.location), notes: str(i.notes) });
+    }
+    const links = {};
+    for (const [id, url] of Object.entries(o.links ?? {})) if (link(url)) links[id] = link(url);
+    return { items: [...items.values()], links };
+  }
+  const toSaved = ({ items, links }) => JSON.stringify({ app: 'filament-matcher', version: 1, items, links }, null, 1);
+
+  return { hexOf, lab, deltaE, distance, closeness, fromCatalog, matchable, match, colors3mf, colorsPicture, link, buyLink, parseSaved, toSaved };
+})();
+</script>
+
+<script>
+const KEY = 'filament-matcher', $ = (id) => document.getElementById(id);
+const catalog = FM.fromCatalog(JSON.parse($('catalog').textContent)), byId = new Map(catalog.map((f) => [f.id, f]));
+const allTypes = [...new Set(catalog.filter(FM.matchable).map((f) => f.type))];
+let data = { items: [], links: {} };
+let tab = 'match', colors = [], picks = new Map(), source = '', n = 3, mode = 'mine', types = new Set(['PLA Basic', 'PLA Matte']), find = '', findType = '', typesOpen = false;
+
+/** An element: el('b', { class: 'x', onclick }, child, 'text'). Text is never read as HTML. */
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e && typeof v !== 'string') e[k] = v;
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter((k) => k !== '' && k != null && k !== false));
+  return e;
+}
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const say = (text) => { $('banner').textContent = text; };
+
+function load() {
+  let text = null;
+  try { text = localStorage.getItem(KEY); } catch { say('This browser is not keeping data for this page. Use Back up before you close it.'); }
+  if (!text) { data = { items: [], links: {} }; return; }
+  try { data = FM.parseSaved(text); } catch {
+    localStorage.setItem(KEY + '.damaged', text);
+    say('Your saved filaments could not be read. If you have a backup file, press Restore.');
+  }
+}
+function save() {
+  try { localStorage.setItem(KEY, FM.toSaved(data)); } catch { say('This browser could not save the change. Use Back up before you close the page.'); }
+}
+const item = (id) => data.items.find((i) => i.id === id);
+const stock = () => new Map(data.items.map((i) => [i.id, i.count]));
+const everything = () => [...catalog, ...data.items.filter((i) => !byId.has(i.id))];
+function setCount(f, count) {
+  const i = item(f.id);
+  if (i) i.count = Math.min(999, Math.max(0, count));
+  else data.items.push({ id: f.id, brand: f.brand, type: f.type, name: f.name, code: f.code, hex: f.hex, clear: f.clear, count, location: '', notes: '' });
+  save(); draw();
+}
+
+const label = (f) => `${f.brand === 'Bambu Lab' ? '' : f.brand + ' '}${f.type} ${f.name}`.trim();
+const swatch = (hex, big) => el('span', { class: big ? 'sw big' : 'sw', title: hex.join(' '), style: `background:${hex.length > 1 ? `linear-gradient(90deg, ${hex.join(', ')})` : hex[0]}` });
+const about = (f, ...more) => el('div', {}, el('div', {}, label(f)), el('div', { class: 'dim' }, [f.code, f.hex.join(' '), f.clear ? 'see-through' : ''].filter(Boolean).join(' · '), ...more));
+function buy(f) {
+  const to = FM.buyLink(f, data.links);
+  return [el('a', { href: to.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${to.text}: ${label(f)}` }, `${to.text} ↗`),
+    el('button', { title: 'Save your own buy link', 'aria-label': `Buy link for ${label(f)}`, onclick: () => {
+      const text = prompt(`Buy link for ${label(f)} (leave empty to use the built-in one):`, data.links[f.id] ?? '');
+      if (text === null) return;
+      if (text.trim() && !FM.link(text)) return say('That is not a web address. It must start with https://');
+      if (text.trim()) data.links[f.id] = FM.link(text); else delete data.links[f.id];
+      say(''); save(); draw();
+    } }, data.links[f.id] ? '✎ your link' : '✎')];
+}
+function counter(f) {
+  const i = item(f.id);
+  if (!i) return el('button', { onclick: () => setCount(f, 1), 'aria-label': `+ Have it: ${label(f)}` }, '+ Have it');
+  return el('span', { class: 'count' }, el('button', { onclick: () => setCount(f, i.count - 1), disabled: i.count === 0, 'aria-label': `One spool less of ${label(f)}` }, '−'),
+    el('b', { class: i.count ? 'have' : 'warn', title: 'spools on hand' }, String(i.count)), el('button', { onclick: () => setCount(f, i.count + 1), 'aria-label': `One spool more of ${label(f)}` }, '+'));
+}
+
+async function open(file) {
+  say('');
+  try {
+    let found;
+    if (/\.3mf$/i.test(file.name)) {
+      found = await FM.colors3mf(await file.arrayBuffer());
+      if (!found.length) throw new Error('This 3MF names no colors. In pixel3d, export 3MF with Slicer set to Bambu Studio, OrcaSlicer or Other.');
+    } else if (/\.(stl|obj|fbx)$/i.test(file.name)) throw new Error('This kind of file carries no filament colors. Export a 3MF, or open the picture itself.');
+    else {
+      const pic = await createImageBitmap(file).catch(() => { throw new Error('This file is not a 3MF or a picture this browser can read.'); });
+      const scale = Math.min(1, 1024 / Math.max(pic.width, pic.height)), c = el('canvas');
+      c.width = Math.max(1, Math.round(pic.width * scale)); c.height = Math.max(1, Math.round(pic.height * scale));
+      const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(pic, 0, 0, c.width, c.height);
+      found = FM.colorsPicture(g.getImageData(0, 0, c.width, c.height).data);
+      if (!found.length) throw new Error('This picture is empty.');
+    }
+    colors = found; picks = new Map(); source = file.name; tab = 'match'; draw();
+  } catch (e) { say(e.message); }
+}
+
+const matchesFor = (hex) => FM.match(hex, everything(), { types, mode, n, stock: stock() });
+const picked = (hex, list) => list.find((m) => m.f.id === picks.get(hex)) ?? list[0];
+
+function viewMatch() {
+  const file = el('input', { type: 'file', accept: '.3mf,image/*', hidden: true, id: 'file', onchange: (e) => { if (e.target.files[0]) open(e.target.files[0]); } });
+  const typed = el('input', { id: 'typed', placeholder: '#c12e1f', size: 9, 'aria-label': 'Color code' }), picker = el('input', { type: 'color', value: '#c12e1f', 'aria-label': 'Pick a color', oninput: () => { typed.value = picker.value; } });
+  const add = (e) => {
+    e.preventDefault();
+    const hex = FM.hexOf(typed.value || picker.value);
+    if (!hex) return say('Type a color like #c12e1f.');
+    say(''); if (!colors.includes(hex)) colors.push(hex); draw(); $('typed').focus();
+  };
+  const choose = (name, value, set, options) => el('span', { class: 'row', role: 'group', 'aria-label': name }, options.map(([v, text]) => el('button', { 'aria-pressed': String(v === value), onclick: () => { set(v); draw(); } }, text)));
+  const lists = colors.map((hex) => [hex, matchesFor(hex)]);
+  return [
+    el('div', { class: 'card drop' }, el('div', { class: 'row', style: 'justify-content:center' }, el('b', {}, 'Drop a .3mf or a picture here'), el('button', { class: 'main', onclick: () => file.click() }, 'Choose file'), file),
+      el('form', { class: 'row', style: 'justify-content:center;margin-top:10px', onsubmit: add }, el('span', { class: 'dim' }, 'or one color'), picker, typed, el('button', {}, 'Add color'))),
+    el('div', { class: 'card' }, el('div', { class: 'row' }, choose('Which filaments', mode, (v) => { mode = v; }, [['mine', 'Mine first'], ['all', 'Closest'], ['only', 'Only mine']]),
+      choose('How many', n, (v) => { n = v; }, [[3, 'Top 3'], [5, 'Top 5']])),
+      el('details', { open: typesOpen, ontoggle: (e) => { typesOpen = e.target.open; }, style: 'margin-top:8px' }, el('summary', {}, `Materials to suggest: ${types.size === allTypes.length ? 'all' : [...types].join(', ') || 'none, only what you have'}`),
+        el('div', { class: 'types' }, el('button', { onclick: () => { types = new Set(allTypes); draw(); } }, 'All'), el('button', { onclick: () => { types = new Set(); draw(); } }, 'None'),
+          allTypes.map((t) => el('label', {}, el('input', { type: 'checkbox', checked: types.has(t), onchange: (e) => { e.target.checked ? types.add(t) : types.delete(t); draw(); } }), ' ' + t))))),
+    !colors.length && el('div', { class: 'empty' }, 'Open a model or picture to see the closest filament for each of its colors.'),
+    lists.map(([hex, list], c) => el('section', { class: 'card', 'data-color': hex }, el('div', { class: 'row', style: 'margin-bottom:8px' }, swatch([hex], true), el('h2', {}, `Color ${c + 1} `, el('span', { class: 'dim' }, hex)),
+      el('button', { class: 'push', 'aria-label': `Remove color ${c + 1}`, onclick: () => { colors.splice(c, 1); draw(); } }, 'Remove')),
+      !list.length && el('div', { class: 'warn' }, mode === 'only' ? 'Nothing on hand to match. Add spools under All filaments.' : 'Pick at least one material above.'),
+      list.map((m) => el('div', { class: 'item' }, el('input', { type: 'radio', name: 'pick' + c, checked: picked(hex, list) === m, 'aria-label': `Use ${label(m.f)}`, onchange: () => { picks.set(hex, m.f.id); draw(); } }), swatch(m.f.hex),
+        about(m.f, ' · ', el('b', { class: m.d < 6 ? 'have' : 'warn' }, FM.closeness(m.d)), ` (${m.d.toFixed(1)})`, m.have && item(m.f.id).location ? ` · ${item(m.f.id).location}` : ''),
+        el('div', { class: 'side' }, counter(m.f), buy(m.f)))))),
+    lists.some(([, l]) => l.length) && summary(lists.filter(([, l]) => l.length).map(([hex, l]) => [hex, picked(hex, l)])),
+  ];
+}
+function summary(chosen) {
+  const need = [...new Map(chosen.filter(([, m]) => !m.have).map(([, m]) => [m.f.id, m.f])).values()];
+  const where = (m) => m.have ? `have ${item(m.f.id).count}${item(m.f.id).location ? ', ' + item(m.f.id).location : ''}` : 'to buy';
+  const text = [`Filaments${source ? ' for ' + source : ''}`, ...chosen.map(([hex, m], i) => `${i + 1}. ${hex} -> ${label(m.f)} ${m.f.code} (${where(m)})`),
+    ...(need.length ? ['', 'To buy:', ...need.map((f) => `- ${label(f)} ${f.code}: ${FM.buyLink(f, data.links).url}`)] : [])].join('\n');
+  return el('section', { class: 'card', id: 'summary' }, el('div', { class: 'row' }, el('h2', {}, `Filaments${source ? ' for ' + source : ''}`),
+    el('button', { class: 'push noprint', onclick: async (e) => { const b = e.target; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { say('The browser did not allow copying. Use Print instead.'); } } }, 'Copy'), el('button', { class: 'noprint', onclick: () => print() }, 'Print')),
+    chosen.map(([hex, m]) => el('div', { class: 'row', style: 'margin-top:8px' }, swatch([hex]), '→', swatch(m.f.hex), `${label(m.f)} ${m.f.code}`, el('span', { class: m.have ? 'have' : 'warn' }, where(m)))),
+    need.length > 0 && el('p', {}, el('b', {}, `To buy (${need.length}): `), need.map((f, i) => [i ? ', ' : '', el('a', { href: FM.buyLink(f, data.links).url, target: '_blank', rel: 'noopener noreferrer' }, label(f))]).flat()));
+}
+
+function viewMine() {
+  const items = [...data.items].sort((a, b) => a.brand.localeCompare(b.brand) || a.type.localeCompare(b.type) || a.name.localeCompare(b.name)), out = items.filter((i) => !i.count);
+  const field = (i, key, text) => el('input', { value: i[key], placeholder: text, 'aria-label': `${text} of ${label(i)}`, maxlength: '500', onchange: (e) => { i[key] = e.target.value.trim(); save(); } });
+  const f = { brand: el('input', { placeholder: 'Brand', required: true }), type: el('input', { placeholder: 'Material (PLA)', required: true }), name: el('input', { placeholder: 'Color name', required: true }), hex: el('input', { type: 'color', value: '#d2b48c', 'aria-label': 'Color' }), url: el('input', { placeholder: 'Buy link (optional)' }) };
+  return [
+    el('div', { class: 'card row' }, el('b', {}, `${plural(items.reduce((s, i) => s + i.count, 0), 'spool')}, ${plural(items.length - out.length, 'filament')} on hand`), out.length > 0 && el('span', { class: 'warn' }, `${out.length} used up`)),
+    !items.length && el('div', { class: 'empty' }, 'Nothing here yet. Find your spools under All filaments and press + Have it.'),
+    items.length > 0 && el('div', { class: 'card stock' }, items.map((i) => el('div', { class: 'item', 'data-id': i.id }, swatch(i.hex), about(i, i.count ? '' : el('b', { class: 'warn' }, ' · used up')),
+      el('div', { class: 'side' }, field(i, 'location', 'Location'), field(i, 'notes', 'Notes'), counter(i), buy(i),
+        el('button', { 'aria-label': `Remove ${label(i)}`, onclick: () => { if (!confirm(`Remove ${label(i)} from your filaments?`)) return; data.items = data.items.filter((x) => x !== i); if (!byId.has(i.id)) delete data.links[i.id]; save(); draw(); } }, 'Remove'))))),
+    el('form', { class: 'card', id: 'custom', onsubmit: (e) => {
+      e.preventDefault();
+      if (f.url.value.trim() && !FM.link(f.url.value)) return say('That buy link is not a web address. It must start with https://');
+      const id = 'c:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      if (f.url.value.trim()) data.links[id] = FM.link(f.url.value);
+      say(''); setCount({ id, brand: f.brand.value.trim(), type: f.type.value.trim(), name: f.name.value.trim(), code: '', hex: [f.hex.value], clear: false }, 1);
+    } }, el('h2', {}, 'Add another brand'), el('div', { class: 'row', style: 'margin-top:8px' }, f.brand, f.type, f.name, f.hex, f.url, el('button', { class: 'main' }, 'Add spool'))),
+  ];
+}
+
+function viewAll() {
+  const list = el('div', { class: 'card stock' });
+  const fill = () => {
+    const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = catalog.filter((f) => (!findType || f.type === findType) && words.every((w) => `${f.type} ${f.name} ${f.code} ${f.hex}`.toLowerCase().includes(w)));
+    list.replaceChildren(el('div', { class: 'dim', id: 'hits' }, `${hits.length} Bambu Lab filaments`), ...hits.map((f) => el('div', { class: 'item', 'data-id': f.id }, swatch(f.hex), about(f), el('div', { class: 'side' }, counter(f), buy(f)))));
+  };
+  fill();
+  return [el('div', { class: 'card row' }, el('input', { id: 'find', type: 'search', placeholder: 'Name, code or material', value: find, 'aria-label': 'Find a filament', oninput: (e) => { find = e.target.value; fill(); } }),
+    el('select', { 'aria-label': 'Material', onchange: (e) => { findType = e.target.value; fill(); } }, el('option', { value: '' }, 'All materials'), [...new Set(catalog.map((f) => f.type))].map((t) => el('option', { value: t, selected: t === findType }, t)))), list];
+}
+
+function draw() {
+  const at = scrollY, focus = document.activeElement?.getAttribute('aria-label');
+  $('tabs').replaceChildren(...[['match', 'Match'], ['mine', 'My filaments'], ['all', 'All filaments']].map(([id, text]) => el('button', { role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; draw(); scrollTo(0, 0); } }, text)));
+  $('view').replaceChildren(...{ match: viewMatch, mine: viewMine, all: viewAll }[tab]().flat().filter(Boolean));
+  scrollTo(0, at);
+  if (focus) [...document.querySelectorAll('[aria-label]')].find((e) => e.getAttribute('aria-label') === focus)?.focus({ preventScroll: true });
+}
+
+$('backup').onclick = () => {
+  const a = el('a', { href: URL.createObjectURL(new Blob([FM.toSaved(data)], { type: 'application/json' })), download: `my-filaments-${new Date().toLocaleDateString('sv')}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+};
+$('restore').onclick = () => $('restoreFile').click();
+$('restoreFile').onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const next = FM.parseSaved(await file.text());
+    if (data.items.length && !confirm(`Replace your ${data.items.length} filaments with the ${next.items.length} in this backup?`)) return;
+    data = next; say(''); save(); tab = 'mine'; draw();
+  } catch (err) { say(err instanceof SyntaxError ? 'This is not a filament matcher backup.' : err.message); }
+};
+addEventListener('dragover', (e) => { e.preventDefault(); document.querySelector('.drop')?.classList.add('over'); });
+addEventListener('dragleave', () => document.querySelector('.drop')?.classList.remove('over'));
+addEventListener('drop', (e) => { e.preventDefault(); document.querySelector('.drop')?.classList.remove('over'); if (e.dataTransfer.files[0]) open(e.dataTransfer.files[0]); });
+addEventListener('storage', (e) => { if (e.key === KEY) { load(); draw(); } }); // the page is open in another tab too
+load(); draw();
+</script>
+</body>
+</html>
