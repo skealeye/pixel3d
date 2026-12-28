@@ -2,7 +2,7 @@
   {
     "name": "potion_front.stl",
     "triangles": 460,
-    "volume": 5291.111,
+    "volume": 5291.039,
     "bounds": {
       "min": [
         0,
@@ -19,7 +19,7 @@
   {
     "name": "potion_back.stl",
     "triangles": 456,
-    "volume": 5291.111,
+    "volume": 5291.034,
     "bounds": {
       "min": [
         48,

@@ -254,7 +254,8 @@ export async function buildClicker(g: Grid, s: Settings): Promise<Model> {
         const cs = colors[i];
         if (!cs) return;
         const under = keep(regionMm(wasm, nearGrid, (v) => v === i, box.x0 + pad, box.y0 + pad, px, keep)!.intersect(zone));
-        const m = keep(Manifold.union([prism(under, 0, capT), prism(cs, 0, capT + p.height)]));
+        // the pixels cut by the same zone, so their walls land on exactly the backing's coordinates
+        const m = keep(Manifold.union([prism(under, 0, capT), prism(keep(cs.intersect(zone)), 0, capT + p.height)]));
         capSolids.push({ name: p.hex, hex: p.hex, m: keep(m.subtract(capCuts)) });
       });
       if (ring) {

@@ -14,14 +14,74 @@ export function objectsOf(model: Model, name: string): { name: string; parts: Pa
   return out.map(({ name, parts }) => ({ name, parts }));
 }
 
-/** All the parts as one watertight body: a manifold union, so shared faces between colors disappear. */
+/** How far `apart` moves a vertex, mm: some 30 float steps at 300 mm, and a fiftieth of the thinnest line a printer lays. */
+export const APART = 0.001;
+
+/** Directions for vertices that still share a position after a round of `apart`, by their place among those that share it. */
+const SPARE = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0, -1]];
+
+/**
+ * The mesh with no two vertices at one position. Where solids touch only along a line or at a point (pixels that meet
+ * at a corner), Manifold keeps their surfaces separate, each with its own vertices at the shared positions. A slicer
+ * joins vertices by position, finds four triangles on one edge and reports non-manifold edges. So every vertex that
+ * shares its position moves `APART` into the corner its own triangles make (the mean direction of their edges from
+ * it; when they lie in one plane, against their normal), which leaves a hairline between the surfaces. The triangles
+ * stay as they are, so a mesh that is manifold by vertex index, as Manifold's are, is then manifold by position too.
+ */
+export function apart(mesh: Mesh): Mesh {
+  const v = Float32Array.from(mesh.vertProperties), t = mesh.triVerts, n = v.length / 3;
+  const order = new Uint32Array(n).map((_, i) => i);
+  const byPosition = (a: number, b: number) => v[3 * a]! - v[3 * b]! || v[3 * a + 1]! - v[3 * b + 1]! || v[3 * a + 2]! - v[3 * b + 2]!;
+  for (let round = 0; round < 4; round++) {
+    // place[i]: 0 for a vertex alone at its position, else its place (from 1) among those that share it
+    order.sort(byPosition);
+    const place = new Uint32Array(n);
+    let shared = false;
+    for (let i = 1; i < n; i++) {
+      const a = order[i - 1]!, b = order[i]!;
+      if (byPosition(a, b) !== 0) continue;
+      place[b] = (place[a] ||= 1) + 1;
+      shared = true;
+    }
+    if (!shared) break;
+    // per shared vertex: the sum of the unit edges from it, the sum of its triangles' normals, and twice their area
+    const edges = new Float64Array(3 * n), normal = new Float64Array(3 * n), area = new Float64Array(n);
+    for (let i = 0; i < t.length; i += 3) {
+      for (let j = 0; j < 3; j++) {
+        const p = 3 * t[i + j]!, q = 3 * t[i + (j + 1) % 3]!, r = 3 * t[i + (j + 2) % 3]!;
+        if (!place[p / 3]) continue;
+        const ux = v[q]! - v[p]!, uy = v[q + 1]! - v[p + 1]!, uz = v[q + 2]! - v[p + 2]!, ul = Math.hypot(ux, uy, uz) || 1;
+        const wx = v[r]! - v[p]!, wy = v[r + 1]! - v[p + 1]!, wz = v[r + 2]! - v[p + 2]!, wl = Math.hypot(wx, wy, wz) || 1;
+        const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+        edges[p]! += ux / ul + wx / wl; edges[p + 1]! += uy / ul + wy / wl; edges[p + 2]! += uz / ul + wz / wl;
+        normal[p]! += nx; normal[p + 1]! += ny; normal[p + 2]! += nz;
+        area[p / 3]! += Math.hypot(nx, ny, nz);
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (!place[i]) continue;
+      const p = 3 * i;
+      const flat = Math.hypot(normal[p]!, normal[p + 1]!, normal[p + 2]!) > 0.99 * area[i]!;
+      let d = flat ? [-normal[p]!, -normal[p + 1]!, -normal[p + 2]!] : [edges[p]!, edges[p + 1]!, edges[p + 2]!];
+      let len = Math.hypot(...d);
+      if (round > 0 || !(len > 0)) { d = SPARE[place[i]! % SPARE.length]!; len = 1; }
+      for (let k = 0; k < 3; k++) v[p + k]! += APART * d[k]! / len;
+    }
+  }
+  return { vertProperties: v, triVerts: t };
+}
+
+/**
+ * All the parts as one watertight body: a manifold union, so shared faces between colors disappear, then `apart`,
+ * so it is also watertight for a program that joins vertices by position.
+ */
 export async function unionParts(parts: Part[]): Promise<Mesh> {
   const { Manifold, Mesh } = await initManifold();
   const solids = parts.map((p) => new Manifold(new Mesh({ numProp: 3, vertProperties: p.mesh.vertProperties, triVerts: p.mesh.triVerts })));
   const u = Manifold.union(solids);
   try {
     const m = u.getMesh();
-    return { vertProperties: m.vertProperties, triVerts: m.triVerts };
+    return apart({ vertProperties: m.vertProperties, triVerts: m.triVerts });
   } finally {
     u.delete();
     for (const s of solids) s.delete();
