@@ -46,12 +46,12 @@ platform default in `vite.config.ts`.
 - `logReload(log: UpdateLog, version: string, now: number): UpdateLog`
 - `updatedNote(log: UpdateLog, version: string): string | null`
 
-- [ ] Write the failing tests: `decide` reloads only when not started, others not busy (`false`) and fewer than 3
+- [x] Write the failing tests: `decide` reloads only when not started, others not busy (`false`) and fewer than 3
       recent reloads; `readLog` on `null`, bad JSON, wrong shapes and old entries; `logReload` adds the time and the
       version; `updatedNote` gives `Updated to version 0.2.69.` only when `from` is set and differs.
-- [ ] Run them: they fail (module missing).
-- [ ] Implement.
-- [ ] Run them: they pass. Commit.
+- [x] Run them: they fail (module missing).
+- [x] Implement.
+- [x] Run them: they pass. Commit.
 
 ### Task 2: The page takes the update by itself
 
