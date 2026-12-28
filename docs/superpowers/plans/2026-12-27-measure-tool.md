@@ -46,14 +46,14 @@ Each has a test in Task 2.
 - `nearestVertex(pos: ArrayLike<number>, m: ArrayLike<number>, p: Vec3, reach: number, keep?: (x, y, z) => boolean): { point: Vec3; dist: number } | null`
   (`pos` xyz triples, `m` a column-major 4×4 applied to each; strictly nearer than `reach`)
 
-- [ ] **Step 1:** Write `measure.test.ts`: span of (0,0,0)–(3,4,12) is 13 with parts 3, 4, 12 and of swapped ends the same;
+- [x] **Step 1:** Write `measure.test.ts`: span of (0,0,0)–(3,4,12) is 13 with parts 3, 4, 12 and of swapped ends the same;
   spanText in mm `13.0 mm · 0.51 in` / `width 3.0 · height 4.0 · thickness 12.0 mm`, in inches `0.51 in · 13.0 mm` /
   `width 0.12 · height 0.16 · thickness 0.47 in`; snapReach(100, 90, 1000, 10) is 2; nearestVertex picks the nearest
   of several, applies the matrix (translation and scale), returns null at or beyond reach, and skips what `keep` rejects.
-- [ ] **Step 2:** Run `npx vitest run packages/web/test/measure.test.ts`. Expected: fails, module missing.
-- [ ] **Step 3:** Implement `measure.ts`.
-- [ ] **Step 4:** Run it again. Expected: all pass.
-- [ ] **Step 5:** Commit.
+- [x] **Step 2:** Run `npx vitest run packages/web/test/measure.test.ts`. Expected: fails, module missing.
+- [x] **Step 3:** Implement `measure.ts`.
+- [x] **Step 4:** Run it again. Expected: all pass.
+- [x] **Step 5:** Commit.
 
 ### Task 2: Measure in the preview
 
