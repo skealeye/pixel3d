@@ -33,7 +33,7 @@
 <section>
   <h2>Stand <input type="checkbox" id="standOn" aria-label="Stand" checked={stand.on} style="margin-left:auto"
     onchange={(e) => { const on = e.currentTarget.checked; if (!on && ui.placing === 'stand') ui.placing = false; setting(() => (stand.on = on)); }}></h2>
-  {#if stand.on && !halves}
+  {#if stand.on}
     <div id="standRows">
       <div class="row" style="margin-top:0"><button class="btn" id="addPeg" class:on={ui.placing === 'stand'} disabled={!app.grid || pegs.length >= 8} onclick={add}>Add a hole</button><button
         class="btn" id="autoPegs" disabled={!stand.at.length} title="Place the holes automatically" onclick={() => setting(() => (stand.at = []))}>Automatic</button></div>
@@ -51,9 +51,8 @@
     </div>
   {/if}
   <p class="hint" id="standHint">
-    {#if stand.on && halves}<span class="warn">Two halves can't have a stand. Pick another option under Sides.</span>
-    {:else if stand.on && warnings.length}{#each warnings as w (w)}<span class="warn">{w}</span> {/each}
-    {:else if stand.on}Drag a blue marker sideways to move its hole; the peg follows. A larger gap makes the pegs looser.
+    {#if stand.on && warnings.length}{#each warnings as w (w)}<span class="warn">{w}</span> {/each}
+    {:else if stand.on}Drag a blue marker sideways to move its hole; the peg follows. A larger gap makes the pegs looser.{#if halves} Each half has half of every hole in its glue face, so keep glue out of the grooves.{/if}
     {:else}A separate base with pegs, for art that can't stand up by itself.{/if}
   </p>
 </section>

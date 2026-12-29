@@ -27,14 +27,21 @@ const solid = async (parts: Part[]) => {
 };
 const model = (m: Model) => m.parts.filter((p) => p.object !== 'stand');
 const stand = (m: Model) => m.parts.filter((p) => p.object === 'stand');
+/** The model as it stands: two halves glued, the back turned over onto the front's glue face at z = 0. */
+async function glued(m: Model) {
+  const back = m.parts.filter((p) => p.object === 'back');
+  if (!back.length) return solid(model(m));
+  const f = await solid(m.parts.filter((p) => p.object === 'front')), b = await solid(back);
+  return f.add(b.rotate([0, 180, 0]).translate([f.boundingBox().max[0]! + b.boundingBox().min[0]!, 0, 0]));
+}
 /** The model put on its stand, unrotated prints: overlap volume, and how far a nudge down goes before it hits. */
 async function assembled(m: Model, s: Settings) {
-  const a = (await solid(model(m))).rotate([90, 0, 0]), b = await solid(stand(m));
+  const a = (await glued(m)).rotate([90, 0, 0]), b = await solid(stand(m));
   const ab = a.boundingBox(), bb = b.boundingBox(), pegs = standPegsOf.get(m)!;
   // the stand keeps the art's X, moved beside it: undo that by the pegs (highest thing on the stand)
   const mid = (Math.min(...pegs.map((p) => p.back)) + Math.max(...pegs.map((p) => p.front))) / 2;
   // a double-sided model was lifted onto the bed by the height of its underside
-  const under = Math.min(...pegs.map((p) => p.back));
+  const under = s.sides.mode === 'halves' ? 0 : Math.min(...pegs.map((p) => p.back));
   const put = a.translate([shiftOf.get(m)!, mid - under + (bb.min[1]! + bb.max[1]!) / 2, s.stand.thickness - ab.min[2]!]);
   return { overlap: put.intersect(b).volume(), pressed: put.translate([0, 0, -0.3]).intersect(b).volume(), b, put };
 }
@@ -45,9 +52,8 @@ async function build(g: Grid, s: Settings) {
   if (stand(m).length) {
     // the slab reaches 6 mm past the outer pegs or 12 mm past the center of mass; find the shift from its left end
     const b = (await solid(stand(m))).boundingBox(), n = [...g.cells].filter((v) => v >= 0).length;
-    const xs = [...g.cells].flatMap((v, k) => (v >= 0 ? [k % g.w] : [])), x0 = Math.min(...xs), W = m.size.x;
+    const xs = [...g.cells].flatMap((v, k) => (v >= 0 ? [k % g.w] : [])), x0 = Math.min(...xs);
     const px = s.pixelMm?.x ?? s.size.width / (Math.max(...xs) - x0 + 1), cx = (xs.reduce((a, x) => a + x + 0.5 - x0, 0) / n) * px;
-    expect(W).toBeGreaterThan(0);
     shiftOf.set(m, b.min[0]! - Math.min(cx - 12, ...pegs.filter((p) => p.ok).map((p) => p.x - p.w / 2 - 6)));
   }
   return m;
@@ -85,6 +91,9 @@ describe('stand', () => {
     ['plain', () => {}],
     ['smooth with an outline ring', (s) => { s.smooth = true; s.outline.on = true; }],
     ['double sided', (s) => { s.sides.mode = 'solid'; }],
+    ['two halves', (s) => { s.sides.mode = 'halves'; s.base.height = 2; }],
+    ['two halves, smooth, ring, flat back', (s) => { s.sides.mode = 'halves'; s.sides.heightsOn = 'top'; s.smooth = true; s.outline.on = true; }],
+    ['two halves, no base', (s) => { s.sides.mode = 'halves'; s.base.enabled = false; }],
     ['shell', (s) => { s.inside.mode = 'shell'; }],
     ['no base, tall pixels', (s) => { s.base.enabled = false; }],
     ['a loop at the bottom', (s) => { s.keychain.type = 'loop'; s.keychain.loop.angle = 180; }],
@@ -93,7 +102,7 @@ describe('stand', () => {
   for (const [name, patch] of cases) for (const which of ['legs', 'potion'] as const) {
     it(`fits: ${which}, ${name}`, async () => {
       const g = which === 'legs' ? structuredClone(legs) : await potion();
-      if (name.startsWith('no base')) g.palette.forEach((p) => { p.height = 5; });
+      if (name.endsWith('no base') || name.startsWith('no base')) g.palette.forEach((p) => { p.height = 5; });
       const s = settings(patch), m = await build(g, s);
       expect(stand(m)).toHaveLength(1);
       for (const p of m.parts) await assertManifold(p);
@@ -109,7 +118,7 @@ describe('stand', () => {
   }
 
   it('keeps 0.8 mm in front of and behind every slot', () => {
-    for (const mode of ['single', 'solid'] as const) for (const base of [2, 4, 8]) {
+    for (const mode of ['single', 'solid', 'halves'] as const) for (const base of [2, 4, 8]) {
       const s = settings((x) => { x.sides.mode = mode; x.base.height = base; });
       for (const p of standPegs(legs, s)) {
         expect(p.front - p.z1).toBeGreaterThanOrEqual(0.8 - 1e-9);
@@ -147,9 +156,26 @@ describe('stand', () => {
     expect(m.pieces).toBe(1);
   });
 
-  it('is not made for a clicker or two halves', async () => {
+  it('two halves: a groove in each glue face, open on the bed, and one stand', async () => {
+    const s = settings((x) => { x.sides.mode = 'halves'; x.base.height = 2; x.export.format = 'stl'; }), m = await buildModel(legs, s);
+    // 2 mm each: 0.8 left behind a 1.2 groove, so a 2.1 mm peg
+    for (const p of standPegs(legs, s)) expect([p.back, p.z0, p.z1, p.front].map((v) => +v.toFixed(6))).toEqual([-2, -1.2, 1.2, 2]);
+    expect(m.warnings).toEqual([]);
+    expect(m.pieces).toBe(1);
+    expect((await exportModel(m, s, 'a')).map((f) => f.name)).toEqual(['a_front.stl', 'a_back.stl', 'a_stand.stl']);
+    const off = await buildModel(legs, { ...s, stand: { ...s.stand, on: false } });
+    for (const object of ['front', 'back']) {
+      const only = (x: Model) => solid(x.parts.filter((p) => p.object === object));
+      const cut = (await only(off)).subtract(await only(m));
+      // two grooves, 5.3 wide, 6 up, 1.2 deep, from the bed
+      expect(cut.volume()).toBeCloseTo(2 * 5.3 * 6 * 1.2, 2);
+      expect(cut.boundingBox().min[2]).toBeCloseTo(0, 5);
+      expect(cut.boundingBox().max[2]).toBeCloseTo(1.2, 5);
+    }
+  });
+
+  it('is not made for a clicker', async () => {
     expect(standPegs(legs, settings((s) => { s.make = 'clicker'; }))).toEqual([]);
-    expect(stand(await buildModel(legs, settings((s) => { s.sides.mode = 'halves'; })))).toEqual([]);
   });
 
   it('stays flat when the model is turned, and leaves the model where it was', async () => {

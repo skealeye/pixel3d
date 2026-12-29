@@ -29,7 +29,7 @@
     const two = app.settings.make === 'clicker' ? ['cap', 'body'] : app.settings.sides.mode === 'halves' ? ['front', 'back'] : null;
     const stand = !!app.grid && standPegs(app.grid, app.settings).some((p) => p.ok);
     if (ex.format === 'obj') return `${name}.obj and ${name}.mtl`;
-    if (ex.format === 'stl' && stand) return `${name}.stl and ${name}_stand.stl`;
+    if (ex.format === 'stl' && stand) return two ? `${name}_${two[0]}.stl, ${name}_${two[1]}.stl and ${name}_stand.stl` : `${name}.stl and ${name}_stand.stl`;
     return ex.format === 'stl' && two ? `${name}_${two[0]}.stl and ${name}_${two[1]}.stl` : `${name}.${ex.format}`;
   });
   /** Distinct filaments, as the 3MF assigns them (R25). */

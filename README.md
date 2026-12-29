@@ -20,7 +20,7 @@ first: "A new version is ready." with **Reload**.
 
 ## Stand for art that won't stand up
 
-Turn on **Stand** and the model gets flat holes in its bottom edge, plus a separate base with pegs that line up with them. Art with an uneven bottom, such as a character with one foot higher than the other, gets a taller peg under the higher foot. Two holes are placed for you; drag a blue marker sideways to move one, or press **Add a hole** and click the model. **Peg gap** sets how tight the pegs are. The base prints flat beside the model, and an STL export gives it its own file (`name_stand.stl`). Make the model at least 4 mm thick so the pegs don't snap. Clickers and two glued halves can't have a stand.
+Turn on **Stand** and the model gets flat holes in its bottom edge, plus a separate base with pegs that line up with them. Art with an uneven bottom, such as a character with one foot higher than the other, gets a taller peg under the higher foot. Two holes are placed for you; drag a blue marker sideways to move one, or press **Add a hole** and click the model. **Peg gap** sets how tight the pegs are. The base prints flat beside the model, and an STL export gives it its own file (`name_stand.stl`). Make the model at least 4 mm thick so the pegs don't snap. With **Two halves**, each half gets half of every hole as a groove in its glue face: glue them together, keeping glue out of the grooves, and the pegs fit between them. Clickers can't have a stand.
 
 ## Measure before you print
 

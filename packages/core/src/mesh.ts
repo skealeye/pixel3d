@@ -148,7 +148,7 @@ export async function buildModel(g: Grid, s: Settings): Promise<Model> {
       objects = [{ object: 'front', side, solids: front, place: same }, { object: 'back', side, solids: back, place: mirror }];
     }
 
-    // the stand, from the model as it is before any cut (a stand is never made for halves: one object)
+    // the stand, from the model as it is before any cut (of two halves the front: the back has the same outline)
     const pegs = standPegs(g, s);
     let stand: Manifold | null = null;
     if (pegs.length) {

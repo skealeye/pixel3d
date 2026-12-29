@@ -35,7 +35,10 @@ const REACH = 1000;
 /** A neighbouring pixel column may hang this far below a slot's own edge and still be cut by it. */
 const LOWER = 3;
 
-/** One hole and its peg, in the model frame (mm; X right, Y up the image, Z out of it). */
+/**
+ * One hole and its peg, in the model frame (mm; X right, Y up the image, Z out of it). Two halves: the glued model, its
+ * glue plane at z = 0; the slot is centered there, so each half carries half of it as a groove in its glue face.
+ */
 export interface Peg {
   /** False when there is no room for a hole here: none is cut, and it has no peg. */
   ok: boolean;
@@ -53,8 +56,8 @@ export interface Peg {
   back: number; front: number;
 }
 
-/** A stand needs an upright picture in one piece: not a clicker, nor two halves glued through the slot. */
-export const standOn = (s: Settings) => s.stand.on && s.make === 'model' && s.sides.mode !== 'halves';
+/** A stand holds an upright picture: not a clicker. */
+export const standOn = (s: Settings) => s.stand.on && s.make === 'model';
 
 /** The holes for these settings, in the order of `stand.at`, or the automatic ones (left to right) when it is empty. */
 export function standPegs(g: Grid, s: Settings): Peg[] {
@@ -94,8 +97,11 @@ export function standPegs(g: Grid, s: Settings): Peg[] {
     const reach = Math.max(best.w, 0) / 2 + fit;
     for (let k = Math.max(0, Math.floor((best.x - reach) / px.x)); k <= Math.min(box.w - 1, Math.floor((best.x + reach) / px.x)); k++)
       for (let j = 0; j < r + best.rows; j++) { const v = at(k, j); if (v >= 0) low = Math.min(low, g.palette[v]!.height); }
-    const front = bt + low, back = s.sides.mode === 'solid' ? -(s.sides.heightsOn === 'both' ? low : s.heights.h) : 0;
-    const slot = Math.min(front - back - 2 * wall, STAND.thick + 2 * fit), mid = (front + back) / 2;
+    const under = s.sides.heightsOn === 'both' ? low : s.heights.h, halves = s.sides.mode === 'halves';
+    const front = halves ? bt / 2 + low : bt + low, back = halves ? -(bt / 2 + under) : s.sides.mode === 'solid' ? -under : 0;
+    // halves: as much on either side of the glue plane, as far as the thinner half allows
+    const room = halves ? 2 * Math.min(front, -back) : front - back, mid = halves ? 0 : (front + back) / 2;
+    const slot = Math.min(room - 2 * wall, STAND.thick + 2 * fit);
     const why = slot - 2 * fit < STAND.minThick - 1e-9 ? 'thin' : best.score <= 0 ? 'room' : null;
     return { ok: !why, why, x: why === 'room' ? x : best.x, edge, w: best.w, depth: best.depth, z0: mid - slot / 2, z1: mid + slot / 2, back, front };
   };
@@ -151,7 +157,7 @@ export function slotShapes(wasm: Wasm, g: Grid, s: Settings): CrossSection[] {
   });
 }
 
-/** The slots as solids to cut from the model (unrotated). They run out through the bottom edge. */
+/** The slots as solids to cut from the model (unrotated), or from each half. They run out through the bottom edge. */
 export function slotCutters(wasm: Wasm, g: Grid, s: Settings): Manifold[] {
   return standPegs(g, s).filter((p) => p.ok).map((p) => box(wasm, p.x, p.w + 2 * s.stand.fit, p.edge + p.depth - REACH, p.edge + p.depth, p.z0, p.z1));
 }

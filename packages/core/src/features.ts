@@ -228,7 +228,7 @@ export function cutBody(wasm: Wasm, g: Grid, s: Settings, f: Frame, o: Outlines,
   const cutters = [holeCutter(wasm, g, s, f), ...mags.cutters, ...slots, inside.cutter].filter((c): c is Manifold => c !== null).map(keep);
   const warnings = [...(mags.warning ? [mags.warning] : []), ...inside.warnings];
   const placed = cutters.map(place);
-  const pieces = cutters.length || hasLoop(s) || o.grown ? bodyPieces(wasm, g, s, f, o, solids, side, placed, place, new Set(slots)) : null;
+  const pieces = cutters.length || hasLoop(s) || o.grown ? bodyPieces(wasm, g, s, f, o, solids, side, placed, place, new Set(placed.filter((_, i) => slots.includes(cutters[i]!)))) : null;
   if (!cutters.length) return { solids, warnings, pause: null, pieces };
   const all = keep(wasm.Manifold.union(placed));
   const cut = solids.map((x) => ({ ...x, m: keep(x.m.subtract(all)) })).filter((x) => !x.m.isEmpty());

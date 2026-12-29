@@ -357,7 +357,13 @@ test.describe('model settings', () => {
     await page.keyboard.press('Escape');
 
     await seg(page, 'sides', 'halves').click();
-    await expect(page.locator('#standHint')).toContainText("Two halves can't have a stand");
+    await expect(page.locator('#standHint')).toContainText('keep glue out of the grooves');
+    await expect.poll(async () => (await view(page)).parts.filter((p) => /^(back|stand):/.test(p)).length).toBeGreaterThan(1);
+    expect((await view(page)).stand).not.toBe(null);
+    await page.locator('#exportBtn').click();
+    await expect(page.locator('#exportPop')).toContainText('potion_front.stl, potion_back.stl and potion_stand.stl');
+    await page.keyboard.press('Escape');
+    await page.locator('#standOn').uncheck();
     await expect.poll(async () => (await view(page)).stand).toBe(null);
   });
 
