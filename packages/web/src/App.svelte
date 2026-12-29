@@ -18,6 +18,7 @@
   import SidesPanel from './panels/SidesPanel.svelte';
   import KeychainPanel from './panels/KeychainPanel.svelte';
   import MagnetsPanel from './panels/MagnetsPanel.svelte';
+  import StandPanel from './panels/StandPanel.svelte';
   import OrientationPanel from './panels/OrientationPanel.svelte';
   import PixelEditor from './panels/PixelEditor.svelte';
   import ViewportPane from './viewport/ViewportPane.svelte';
@@ -172,6 +173,7 @@
   <KeychainPanel />
   {#if app.settings.make !== 'clicker'}
     <MagnetsPanel />
+    <StandPanel />
     <OrientationPanel />
   {/if}
 </aside>

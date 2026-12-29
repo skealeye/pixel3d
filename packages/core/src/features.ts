@@ -2,6 +2,7 @@ import type { Grid } from './grid';
 import type { Settings } from './settings';
 import type { ManifoldToplevel } from './manifold';
 import { placeRelative } from './preset';
+import { STAND, slotCutters, slotShapes } from './stand';
 
 type Manifold = InstanceType<ManifoldToplevel['Manifold']>;
 type CrossSection = InstanceType<ManifoldToplevel['CrossSection']>;
@@ -154,7 +155,7 @@ export function insideCutter(wasm: Wasm, g: Grid, s: Settings, f: Frame, outline
   const bottom = side.kind === 'solid' ? -under + w : mode === 'shell' ? w : -1;
   return scratch((k) => {
     let area = k(k(outline.translate([-f.x0, -f.y0])).scale([f.px.x, f.px.y]));
-    const holes = [holeShape(wasm, g, s, f), ...magnetShapes(wasm, g, s, f)].filter((c): c is CrossSection => c !== null).map(k);
+    const holes = [holeShape(wasm, g, s, f), ...magnetShapes(wasm, g, s, f), ...slotShapes(wasm, g, s)].filter((c): c is CrossSection => c !== null).map(k);
     if (holes.length) area = k(area.subtract(k(wasm.CrossSection.union(holes))));
     area = k(area.offset(-w, 'Miter'));
     if (top - Math.max(bottom, 0) < 0.4 || area.isEmpty()) return { cutter: null, warnings: [...warnings, TOO_THIN] };
@@ -214,7 +215,7 @@ export interface Outlines {
 }
 
 /**
- * Cut the hole, magnet pockets and Inside cavity from one body's solids. Cutters are built unmirrored and
+ * Cut the hole, magnet pockets, stand slots and Inside cavity from one body's solids. Cutters are built unmirrored and
  * moved with `place` (the back half's mirror). Parts cut away entirely are dropped. `pause` is a sealed
  * pocket, placed, for the caller to turn into a pause height after rotation. `pieces` is null when neither
  * a loop, a cut nor a grown base changed the body (its pieces are then the art's).
@@ -223,10 +224,11 @@ export function cutBody(wasm: Wasm, g: Grid, s: Settings, f: Frame, o: Outlines,
   place: (m: Manifold) => Manifold, keep: Keep): { solids: Solid[]; warnings: string[]; pause: Manifold | null; pieces: number | null } {
   const mags = magnetCutters(wasm, g, s, f, side);
   const inside = insideCutter(wasm, g, s, f, o.tall, side);
-  const cutters = [holeCutter(wasm, g, s, f), ...mags.cutters, inside.cutter].filter((c): c is Manifold => c !== null).map(keep);
+  const slots = slotCutters(wasm, g, s);
+  const cutters = [holeCutter(wasm, g, s, f), ...mags.cutters, ...slots, inside.cutter].filter((c): c is Manifold => c !== null).map(keep);
   const warnings = [...(mags.warning ? [mags.warning] : []), ...inside.warnings];
   const placed = cutters.map(place);
-  const pieces = cutters.length || hasLoop(s) || o.grown ? bodyPieces(wasm, g, s, f, o, solids, side, placed, place) : null;
+  const pieces = cutters.length || hasLoop(s) || o.grown ? bodyPieces(wasm, g, s, f, o, solids, side, placed, place, new Set(slots)) : null;
   if (!cutters.length) return { solids, warnings, pause: null, pieces };
   const all = keep(wasm.Manifold.union(placed));
   const cut = solids.map((x) => ({ ...x, m: keep(x.m.subtract(all)) })).filter((x) => !x.m.isEmpty());
@@ -240,11 +242,12 @@ export function cutBody(wasm: Wasm, g: Grid, s: Settings, f: Frame, o: Outlines,
  * past the art), plus the loop. Where a cutter reaches past that stack (a pocket at least as deep as base + lowest color), the stand-in has no material left there, so
  * each color's own geometry inside the cutter's footprint is added back: a taller color island standing over
  * the pocket then shows as its own piece. Each cutter is then subtracted. It can still over-count where a pocket
- * severs the thinnest stack but taller colors bridge it. A sealed void is its own negative-volume component and
+ * severs the thinnest stack but taller colors bridge it. A stand slot always has model beside it (`STAND.wall`), so
+ * its footprint is taken that much wider: the tall color over it is then held by the same color beside it. A sealed void is its own negative-volume component and
  * is not counted.
  */
 function bodyPieces(wasm: Wasm, g: Grid, s: Settings, f: Frame, o: Outlines, solids: Solid[], side: Side,
-  cutters: Manifold[], place: (m: Manifold) => Manifold): number {
+  cutters: Manifold[], place: (m: Manifold) => Manifold, slots: Set<Manifold>): number {
   return scratch((k) => {
     let lo = -Infinity, hi = Infinity, zMin = Infinity, zMax = -Infinity;
     const colors = solids.filter((x) => x.name !== 'base' && x.name !== 'loop' && x.name !== 'outline');
@@ -263,7 +266,8 @@ function bodyPieces(wasm: Wasm, g: Grid, s: Settings, f: Frame, o: Outlines, sol
       const b = c.boundingBox();
       const through = b.max[2]! >= hi - 1e-9 || b.min[2]! <= lo + 1e-9;
       if (!through || (b.max[2]! >= zMax && b.min[2]! <= zMin)) continue; // the hole removes everything in its footprint
-      const column = k(k(k(c.project()).extrude(zMax - zMin + 2)).translate([0, 0, zMin - 1]));
+      const seen = k(c.project()), foot = slots.has(c) ? k(seen.offset(STAND.wall, 'Miter', 2)) : seen;
+      const column = k(k(foot.extrude(zMax - zMin + 2)).translate([0, 0, zMin - 1]));
       for (const x of colors) body = k(body.add(k(x.m.intersect(column))));
     }
     for (const c of cutters) body = k(body.subtract(c));

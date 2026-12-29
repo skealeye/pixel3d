@@ -18,6 +18,10 @@ The site keeps a copy of itself in your browser, so it also works offline. When 
 it by itself the next time you open it and says "Updated to version …". If you have already started working, it asks
 first: "A new version is ready." with **Reload**.
 
+## Stand for art that won't stand up
+
+Turn on **Stand** and the model gets flat holes in its bottom edge, plus a separate base with pegs that line up with them. Art with an uneven bottom, such as a character with one foot higher than the other, gets a taller peg under the higher foot. Two holes are placed for you; drag a blue marker sideways to move one, or press **Add a hole** and click the model. **Peg gap** sets how tight the pegs are. The base prints flat beside the model, and an STL export gives it its own file (`name_stand.stl`). Make the model at least 4 mm thick so the pegs don't snap. Clickers and two glued halves can't have a stand.
+
 ## Measure before you print
 
 The 3D view shows the model's overall size, and **Measure** (or the **M** key) measures between any two points on it: click two spots on the model and the distance shows in mm and inches, with its split into width, height and thickness. A click near a corner of the model lands on the corner, so a hole, a gap or a step reads exactly. Dragging still turns the view. On the PC layout only.

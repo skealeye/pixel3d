@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { MX, type Model } from '@pixel3d/core';
+import { MX, besideModel, type Model } from '@pixel3d/core';
 import { previewMeshes, type Preview } from './previewMesh';
-import { handleMeshes, type Handle } from './handles';
+import { handleMeshes, type Handle, type HandleKind } from './handles';
 import { press } from './press';
 import { SNAP_PX, SNAP_TRIES, cornersNear, pickOrder, type Near } from './measure';
 
@@ -12,6 +12,9 @@ type Size = { x: number; y: number; z: number };
 type Vec3 = [number, number, number];
 export type ClickerView = 'assembled' | 'apart';
 type Box = { min: Vec3; max: Vec3 };
+
+/** The stand beside the model: shown with it, but not part of it. */
+const isStand = (m: THREE.Object3D) => m.userData.object === 'stand';
 
 /** What a dimmed part's color is pulled toward: the app background. */
 const DIM_TOWARD = '#1b1e23';
@@ -199,12 +202,15 @@ export class Viewport {
     return { view: this.clkView, at: press.at, rest: c.info.restZ + this.holder.position.z, cap: box('cap'), body: box('body'), ghosts: this.ghostGroup.children.length };
   }
 
-  /** The fast preview (previewMesh.ts), shown until the core model replaces it. */
-  setPreview(p: Preview | null) {
+  /**
+   * The fast preview (previewMesh.ts), shown until the core model replaces it. `stand` keeps the last model's stand up
+   * meanwhile, as the preview has none, so it doesn't blink while the art is edited.
+   */
+  setPreview(p: Preview | null, stand = false) {
     if (!p) return this.clear();
     this.uncut = null;
     this.clk = null;
-    this.show(previewMeshes(p, (hex, part) => this.material(hex, part)), p.px.y);
+    this.show([...previewMeshes(p, (hex, part) => this.material(hex, part)), ...(stand ? this.meshes.filter(isStand) : [])], p.px.y);
     this.shown = 'preview';
   }
 
@@ -330,10 +336,10 @@ export class Viewport {
   }
 
   /** The handle under a page point. */
-  handleAt(clientX: number, clientY: number): { kind: 'hole' | 'magnet'; i: number } | null {
+  handleAt(clientX: number, clientY: number): { kind: HandleKind; i: number } | null {
     this.aim(clientX, clientY);
     const hit = this.ray.intersectObjects(this.handleGroup.children, false)[0];
-    return hit ? (hit.object.userData.handle as { kind: 'hole' | 'magnet'; i: number }) : null;
+    return hit ? (hit.object.userData.handle as { kind: HandleKind; i: number }) : null;
   }
 
   /** Where a page point meets the plane of the model's top, in the model frame (for dragging handles). */
@@ -392,6 +398,9 @@ export class Viewport {
   /** Frame whatever is on the bed: the default view suits a ~70 mm diagonal, larger models pull the camera back. */
   fitView() {
     const sz = this.size ? new THREE.Vector3(this.size.x, this.size.y, this.size.z) : new THREE.Vector3(40, 40, 3);
+    // the model stays in the middle: leave room for the stand on its side of it
+    const st = this.standBox();
+    if (st) sz.set(Math.max(sz.x, 2 * st.max[0]), Math.max(sz.y, -2 * st.min[1]), Math.max(sz.z, st.max[2]));
     // a portrait view is narrower than tall: pull back so the width fits too
     const k = Math.max(1, sz.length() / 70) / (this.fitNarrow ? Math.min(1, this.camera.aspect) : 1);
     this.camera.position.set(55 * k, -95 * k, 85 * k);
@@ -566,9 +575,10 @@ export class Viewport {
     this.scene.add(g);
   }
 
-  private clearHolder() {
+  private clearHolder(keep: THREE.Object3D[] = []) {
     for (const c of this.meshes) {
-      this.pivot.remove(c);
+      if (keep.includes(c)) continue;
+      c.removeFromParent();
       if (c instanceof THREE.InstancedMesh) c.dispose();
       else if (c instanceof THREE.Mesh) c.geometry.dispose();
     }
@@ -584,11 +594,11 @@ export class Viewport {
     this.dirty = true;
   }
 
-  /** Bounds of the meshes `which` picks, in the model frame. */
+  /** Bounds of the meshes `which` picks, in the model frame; the stand is not part of the model. */
   private localBox(which: (m: THREE.Object3D) => boolean = () => true): THREE.Box3 {
     this.holder.updateMatrixWorld(true);
     const inv = this.pivot.matrixWorld.clone().invert(), box = new THREE.Box3();
-    for (const m of this.meshes) if (which(m)) box.union(new THREE.Box3().setFromObject(m).applyMatrix4(inv));
+    for (const m of this.meshes) if (!isStand(m) && which(m)) box.union(new THREE.Box3().setFromObject(m).applyMatrix4(inv));
     return box;
   }
 
@@ -606,13 +616,13 @@ export class Viewport {
 
   /**
    * World bounds of the model: core's uncut box turned by the pivot (cuts never move the model, as in core), or the
-   * preview meshes' own box.
+   * preview meshes' own box. A stand is not counted, so it never moves the model.
    */
   private box(): THREE.Box3 {
     this.holder.updateMatrixWorld(true);
     if (this.uncut) return this.uncut.clone().applyMatrix4(this.pivot.matrixWorld);
     const box = new THREE.Box3();
-    for (const m of this.meshes) box.expandByObject(m);
+    for (const m of this.meshes) if (!isStand(m)) box.expandByObject(m);
     return box;
   }
 
@@ -627,6 +637,7 @@ export class Viewport {
         const b = this.box(), c = b.getCenter(new THREE.Vector3());
         this.holder.position.set(-c.x, -c.y, -b.min.z);
       }
+      this.placeStand();
       const box = this.box(), sz = box.getSize(new THREE.Vector3());
       this.size = { x: sz.x, y: sz.y, z: sz.z };
       const mid = sz.y / 2;
@@ -637,16 +648,41 @@ export class Viewport {
     this.dirty = true;
   }
 
+  /** Lay the stand on the bed beside the model as it is turned now, as core does for the export. */
+  private placeStand() {
+    const m = this.stand();
+    if (!m) return;
+    const b = this.box(), g = m.geometry;
+    g.computeBoundingBox();
+    const s = g.boundingBox!, [dx, dy] = besideModel({ min: b.min.toArray(), max: b.max.toArray() }, { min: s.min.toArray(), max: s.max.toArray() });
+    const h = this.holder.position;
+    m.position.set(dx - h.x, dy - h.y, -s.min.z - h.z);
+  }
+
+  private stand(): THREE.Mesh | undefined {
+    return this.meshes.find(isStand) as THREE.Mesh | undefined;
+  }
+
+  /** The stand's bounds in world space (for the e2e checks). */
+  standBox(): Box | null {
+    const m = this.stand();
+    if (!m) return null;
+    this.holder.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(m);
+    return { min: b.min.toArray(), max: b.max.toArray() };
+  }
+
   /** Swap the shown meshes, then place them. */
   private show(objects: THREE.Object3D[], row?: number) {
-    this.clearHolder();
+    this.clearHolder(objects);
     if (row) this.row = row;
     // keep only the materials still in use, so recoloring doesn't pile up shader programs
     const used = new Set<THREE.Material>();
     for (const o of objects) if (o instanceof THREE.Mesh) used.add(o.material as THREE.Material);
     for (const [hex, m] of this.mats) if (!used.has(m)) { m.dispose(); this.mats.delete(hex); }
     if (objects.length) {
-      this.pivot.add(...objects);
+      // the stand stays flat on the bed however the model is turned
+      for (const o of objects) (isStand(o) ? this.holder : this.pivot).add(o);
       this.meshes = objects;
     }
     this.layoutClicker();

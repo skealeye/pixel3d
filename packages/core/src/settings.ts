@@ -86,6 +86,18 @@ export const settingsSchema = z.object({
     position: z.enum(['bottom', 'center']),
     at: z.array(anchorSchema),
   }).strict(),
+  /** A separate stand whose pegs fit slots in the art's bottom edge (stand.ts). */
+  stand: z.object({
+    on: z.boolean(),
+    /** Where the slots are, as fractions across the art; empty places them automatically. */
+    at: z.array(fraction).max(8),
+    /** Gap between a peg and its slot, each side. */
+    fit: mm(0.05, 0.5),
+    /** The slab's size front to back, and its thickness. */
+    depth: mm(10, 80),
+    thickness: mm(1.5, 10),
+    color: hexSchema,
+  }).strict(),
   /** Export orientation in quarter turns about X, Y, Z. */
   rotation: z.tuple([quarter, quarter, quarter]),
   export: z.object({
@@ -136,6 +148,7 @@ export const DEFAULTS: Settings = {
     loop: { style: 'round', inner: 4, outer: 8, angle: 0, color: '#2a2d33', thickness: 2 },
   },
   magnets: { size: '8x3', position: 'bottom', at: [] },
+  stand: { on: false, at: [], fit: 0.15, depth: 25, thickness: 3, color: '#2a2d33' },
   rotation: [0, 0, 0],
   export: { format: '3mf', slicer: 'bambu', mono: false, monoColor: '#e8e4d8', printer: 'Bambu Lab X1 Carbon' },
   make: 'model',

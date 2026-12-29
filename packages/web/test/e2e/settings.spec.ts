@@ -23,6 +23,7 @@ interface Settings {
   sides: { mode: string; heightsOn: string };
   keychain: { type: string; hole: { style: string; size: number; at: Anchor }; loop: { style: string; angle: number; color: string } };
   magnets: { size: string; position: string; at: Anchor[] };
+  stand: { on: boolean; at: number[]; fit: number; depth: number; thickness: number; color: string };
   rotation: [number, number, number];
 }
 interface Snap { settings: Settings; undo: number }
@@ -30,6 +31,7 @@ type Box = { min: [number, number, number]; max: [number, number, number] };
 interface View {
   shown: 'none' | 'preview' | 'model'; cut: boolean; size: { x: number; y: number; z: number } | null;
   bounds: Box | null; handles: { kind: string; x: number; y: number }[]; gridStep: number;
+  stand: Box | null; parts: string[];
 }
 type Hook = { snapshot(): Snap; viewport(): View };
 const snap = (page: Page) => page.evaluate(() => (window as unknown as { __pixel3d: Hook }).__pixel3d.snapshot());
@@ -53,7 +55,7 @@ async function viewCenter(page: Page) {
 test.describe('model settings', () => {
   test('the settings column has the mockup sections in order', async ({ page }) => {
     await page.goto('/?test');
-    await expect(page.locator('aside.right section > h2')).toHaveText([/^Make/, /^Size/, /^Base/, /^Outline/, /^Inside/, /^Sides/, /^Keychain/, /^Magnets/, /^Orientation/]);
+    await expect(page.locator('aside.right section > h2')).toHaveText([/^Make/, /^Size/, /^Base/, /^Outline/, /^Inside/, /^Sides/, /^Keychain/, /^Magnets/, /^Stand/, /^Orientation/]);
   });
 
   test('every size control is a slider plus a number box', async ({ page }) => {
@@ -287,6 +289,76 @@ test.describe('model settings', () => {
     await page.locator('#loopIn').fill('9');
     await page.locator('#loopIn').press('Enter');
     await expect(page.locator('#loopOut')).toHaveValue('11.0');
+  });
+
+  test('a stand: automatic holes, drag, add, remove, and it stays flat when the model is turned', async ({ page }) => {
+    await loadPotion(page);
+    await model(page);
+    const before = (await view(page)).bounds!;
+    await page.locator('#standOn').check();
+    await expect.poll(async () => !!(await view(page)).stand).toBe(true);
+    let v = await view(page);
+    // the art stays where it was, the size is still the art's, and the stand is on the bed beside it
+    expect(v.bounds).toEqual(before);
+    expect(v.size!.z).toBeCloseTo(3, 3);
+    expect(v.stand!.min[2]).toBeCloseTo(0, 4);
+    expect(v.stand!.min[0] - v.bounds!.max[0]).toBeCloseTo(8, 3);
+    await expect(page.locator('#pegList li')).toHaveCount(2);
+    await expect(page.locator('#standHint')).toContainText('could snap');
+    await expect(page.locator('#note')).not.toContainText('snap');
+    expect((await settings(page)).stand.at).toEqual([]);
+
+    // dragging one hole keeps the other, moves the peg, and is one undo step
+    const undo = (await snap(page)).undo;
+    const [a, b] = v.handles.filter((h) => h.kind === 'stand');
+    await page.mouse.move(b!.x, b!.y);
+    await page.mouse.down();
+    await page.mouse.move(b!.x - 6, b!.y, { steps: 4 });
+    await page.mouse.move(b!.x - 14, b!.y - 30, { steps: 4 });
+    await page.mouse.up();
+    expect((await snap(page)).undo).toBe(undo + 1);
+    const at = (await settings(page)).stand.at;
+    expect(at).toHaveLength(2);
+    const moved = (await view(page)).handles.filter((h) => h.kind === 'stand');
+    expect(moved[0]!.x).toBeCloseTo(a!.x, 0);
+    expect(moved[1]!.x).toBeLessThan(b!.x - 3);
+
+    // add one by clicking the model, remove it, and back to automatic
+    await page.locator('#addPeg').click();
+    await expect(page.locator('#mode')).toContainText('Click the model above where a peg should go.');
+    const c = await viewCenter(page);
+    await page.mouse.click(c.x, c.y);
+    await expect(page.locator('#mode')).toBeHidden();
+    await expect(page.locator('#pegList li')).toHaveCount(3);
+    expect((await settings(page)).magnets.at).toEqual([]);
+    await page.getByRole('button', { name: 'Remove hole 3' }).click();
+    expect((await settings(page)).stand.at).toEqual(at);
+    await page.locator('#autoPegs').click();
+    expect((await settings(page)).stand.at).toEqual([]);
+    await expect(page.locator('#autoPegs')).toBeDisabled();
+
+    // a thicker base: no warning
+    await page.locator('#baseH').fill('4');
+    await page.locator('#baseH').press('Enter');
+    await expect(page.locator('#standHint')).toContainText('Drag a blue marker');
+    await model(page);
+
+    // turned on edge, the stand still lies flat on the bed beside it
+    const flat = (await view(page)).stand!;
+    await page.locator('#edge').click();
+    v = await view(page);
+    expect(v.size!.z).toBeGreaterThan(40);
+    expect(v.stand!.min[2]).toBeCloseTo(0, 4);
+    expect(v.stand!.max[2]).toBeCloseTo(flat.max[2], 4);
+
+    await page.locator('#exportBtn').click();
+    await page.locator('#exportPop').getByRole('button', { name: 'STL', exact: true }).click();
+    await expect(page.locator('#exportPop')).toContainText('potion.stl and potion_stand.stl');
+    await page.keyboard.press('Escape');
+
+    await seg(page, 'sides', 'halves').click();
+    await expect(page.locator('#standHint')).toContainText("Two halves can't have a stand");
+    await expect.poll(async () => (await view(page)).stand).toBe(null);
   });
 
   test('place a magnet with a click; Esc cancels', async ({ page }) => {

@@ -45,8 +45,8 @@ export const ui = $state({
   /** Bumped by the phone's Reset view: the source canvas goes back to unzoomed and centred. */
   viewReset: 0,
   cropping: false,
-  /** Magnet placement mode: the next click on the model drops a magnet. Esc cancels. */
-  placing: false,
+  /** Placement mode: the next click on the model drops a magnet, or a stand hole. Esc cancels. */
+  placing: false as false | 'magnet' | 'stand',
   /** The Measure tool is on (PC preview): two clicks on the model give the distance between them. Esc or M ends it. */
   measure: false,
   cut: false,
@@ -187,8 +187,8 @@ const bgKey = (src: Source, s: Settings) => JSON.stringify([s.background, src.pi
  * never from the previous frame, keeps the hole from drifting (snapping off the art would compound). Cleared by any
  * other grid change, undo/redo and loads; ignored once anything else has moved the anchors.
  */
-let anchorBase: { art: Grid; hole: Anchor; magnets: Anchor[]; wrote: string } | null = null;
-const anchorsKey = (s: Settings) => JSON.stringify([s.keychain.hole.at, s.magnets.at]);
+let anchorBase: { art: Grid; hole: Anchor; magnets: Anchor[]; stand: number[]; wrote: string } | null = null;
+const anchorsKey = (s: Settings) => JSON.stringify([s.keychain.hole.at, s.magnets.at, s.stand.at]);
 
 /**
  * Re-anchor the hole and magnets after a background change moved the opaque box from `prev`'s to `neu`'s, so each
@@ -197,7 +197,7 @@ const anchorsKey = (s: Settings) => JSON.stringify([s.keychain.hole.at, s.magnet
 function keepAnchors(prev: Grid, neu: Grid) {
   const s = app.settings;
   if (!anchorBase || anchorBase.wrote !== anchorsKey(s) || anchorBase.art.w !== prev.w || anchorBase.art.h !== prev.h) {
-    anchorBase = { art: prev, hole: $state.snapshot(s.keychain.hole.at) as Anchor, magnets: $state.snapshot(s.magnets.at) as Anchor[], wrote: '' };
+    anchorBase = { art: prev, hole: $state.snapshot(s.keychain.hole.at) as Anchor, magnets: $state.snapshot(s.magnets.at) as Anchor[], stand: [...s.stand.at], wrote: '' };
   }
   const base = anchorBase;
   if (base.art.w !== neu.w || base.art.h !== neu.h) { anchorBase = null; return; }
@@ -212,6 +212,8 @@ function keepAnchors(prev: Grid, neu: Grid) {
   };
   s.keychain.hole.at = moved(base.hole);
   s.magnets.at = base.magnets.map(moved);
+  if (!same) s.stand.at = base.stand.map((f) => clamp((a.x0 + f * a.w - b.x0) / b.w));
+  else s.stand.at = [...base.stand];
   base.wrote = anchorsKey(s);
 }
 

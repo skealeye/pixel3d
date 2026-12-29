@@ -68,10 +68,10 @@ test.describe('keycap clicker', () => {
     await expect(page.locator('aside.right section > h2')).toHaveText([/^Make/, /^Clicker/, /^Size/, /^Base/, /^Outline/, /^Keychain/]);
   });
 
-  test('Clicker hides Inside, Sides, Magnets and Orientation; Keychain stays', async ({ page }) => {
+  test('Clicker hides Inside, Sides, Magnets, Stand and Orientation; Keychain stays', async ({ page }) => {
     await page.goto('/?test');
     const heads = page.locator('aside.right section > h2');
-    const flat = [/^Make/, /^Size/, /^Base/, /^Outline/, /^Inside/, /^Sides/, /^Keychain/, /^Magnets/, /^Orientation/];
+    const flat = [/^Make/, /^Size/, /^Base/, /^Outline/, /^Inside/, /^Sides/, /^Keychain/, /^Magnets/, /^Stand/, /^Orientation/];
     await expect(heads).toHaveText(flat);
     await seg(page, 'make', 'clicker').click();
     await expect(heads).toHaveText([/^Make/, /^Clicker/, /^Size/, /^Base/, /^Outline/, /^Keychain/]);

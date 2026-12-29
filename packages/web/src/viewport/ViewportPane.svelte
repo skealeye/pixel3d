@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { DEFAULTS, cornerTouches, type Grid, type Settings } from '@pixel3d/core';
+  import { DEFAULTS, cornerTouches, standOn, type Grid, type Settings } from '@pixel3d/core';
   import { app, pushUndo, setMeasure, setting, toast, ui } from '../state.svelte';
   import { pieceCount, piecesNote, removeStrays } from '../actions.svelte';
   import { previewShown } from '../perf';
@@ -8,7 +8,8 @@
   import { Viewport } from './Viewport';
   import { ModelBuilder } from './modelBuilder';
   import { canPreview, loadShapes, previewOf } from './previewMesh';
-  import { artFrame, handlesOf, modelToAnchor } from './handles';
+  import { artFrame, handlesOf, modelToAnchor, type HandleKind } from './handles';
+  import { keepHoles } from '../stand.svelte';
   import { Pace, TAP_PX, span, spanText, type Vec3 } from './measure';
   import { register } from '../hook';
 
@@ -23,7 +24,7 @@
   let buildError = $state<string | null>(null);
   /**
    * The last model's warnings (too thin to hollow out, Hollow built as Shell...). The thin-base magnet warning is
-   * left out: the Magnets panel shows it.
+   * left out, and so are the stand's: the Magnets and Stand panels show them.
    */
   let warnings = $state<string[]>([]);
 
@@ -158,7 +159,7 @@
         nowShowing(asked);
         printed = model.clicker ? model.size : null;
         if (fitOnModel) { fitOnModel = false; v.fitView(); }
-        warnings = model.warnings.filter((w) => !/ magnet needs about /.test(w));
+        warnings = model.warnings.filter((w) => !/ magnet needs about |[Ss]tand(?:'s)? (?:pegs|hole)/.test(w));
         if (scheduled) app.built = { grid: scheduled, pieces: model.pieces, make: model.clicker ? 'clicker' : 'model', counts: model.pieceCounts ?? null };
       },
       (message) => { buildError = message; toast(`Couldn't build the model: ${message}`); },
@@ -169,7 +170,7 @@
     const unregister = register({
       viewport: () => ({
         shown: v.shown, cut: ui.cut, grid: { ...ui.grid }, renders: v.renders, size: v.size, buildError, ...v.stats(), highlight: v.highlight(), xray: v.xrayInfo(),
-        bounds: v.bounds(), ndc: v.boundsNdc(), handles: v.handleScreen(), gridStep: v.gridStep, clicker: v.clicker(), camera: v.cameraAt(), parts: v.partNames(),
+        bounds: v.bounds(), ndc: v.boundsNdc(), handles: v.handleScreen(), gridStep: v.gridStep, clicker: v.clicker(), stand: v.standBox(), camera: v.cameraAt(), parts: v.partNames(),
         // the Measure tool: its points and hover dot in world space, and the distance, mm
         measure: { on: ui.measure, points: ends.map((p) => v.toWorld(p)), hover: hover && v.toWorld(hover), mm: measured?.mm ?? null, picks },
         models,
@@ -210,7 +211,7 @@
       } else {
         const p = previewOf(grid, settings);
         rowMm = p?.px.y ?? 1;
-        v.setPreview(p);
+        v.setPreview(p, standOn(settings));
         nowShowing(p ? what : '');
         previewShown();
         size = v.size;
@@ -277,7 +278,7 @@
   }
 
   /** The handle being dragged: one undo step, taken when it first moves. */
-  let drag: { kind: 'hole' | 'magnet'; i: number; moved: boolean } | null = null;
+  let drag: { kind: HandleKind; i: number; moved: boolean } | null = null;
   /** Measure: where the press began. Released close by it is a click; further off it was a drag, which turns the view. */
   let tap: { x: number; y: number } | null = null;
   /** Measure: the newest pointer position waiting for its hover dot. The pick walks the whole model, so once a frame is plenty. */
@@ -315,10 +316,12 @@
     if (ui.placing) {
       v.setOrbit(false);
       const hit = v.pick(e.clientX, e.clientY);
-      const a = hit && anchorAt(hit.x, hit.y, hit.object, e.shiftKey);
+      const a = hit && hit.object !== 'stand' && anchorAt(hit.x, hit.y, hit.object, e.shiftKey);
       if (a) {
+        const what = ui.placing;
         ui.placing = false;
-        setting(() => app.settings.magnets.at.push(a));
+        if (what === 'magnet') setting(() => app.settings.magnets.at.push(a));
+        else if (typeof a === 'object') setting(() => { keepHoles(); app.settings.stand.at.push(a.fx); });
       }
       return;
     }
@@ -346,7 +349,10 @@
     const s = app.settings;
     if (!drag.moved) { drag.moved = true; pushUndo(); }
     if (drag.kind === 'hole') s.keychain.hole.at = a;
-    else if (drag.i < s.magnets.at.length) s.magnets.at[drag.i] = a;
+    else if (drag.kind === 'stand') {
+      keepHoles();
+      if (typeof a === 'object' && drag.i < s.stand.at.length) s.stand.at[drag.i] = a.fx;
+    } else if (drag.i < s.magnets.at.length) s.magnets.at[drag.i] = a;
   }
 
   function pointerUp(e: PointerEvent) {
@@ -422,7 +428,7 @@
       <span class="warn">{strays.n} separate pieces. {strays.pixels} stray pixel{strays.pixels > 1 ? 's' : ''} (outlined in red in the image) don't share an edge with the rest, so they would print as loose parts.{strays.corners ? " Pixels that touch only at a corner don't count as joined." : ''} Paint pixels to connect them, or remove them.</span><br><button class="btn small" id="removeStrays" onclick={removeStrays}>Remove strays</button>
     {/if}
   </div>
-  <div class="mode" id="mode" style:display={ui.placing || ui.measure ? 'block' : 'none'}>{#if ui.measure}Click two points on the model to measure. A click near a corner snaps to it. Press Esc to stop.{:else}Click the model to place a magnet. Hold Shift to snap to the pixel grid. Press Esc to cancel.{/if}</div>
+  <div class="mode" id="mode" style:display={ui.placing || ui.measure ? 'block' : 'none'}>{#if ui.measure}Click two points on the model to measure. A click near a corner snaps to it. Press Esc to stop.{:else if ui.placing === 'stand'}Click the model above where a peg should go. The hole snaps to the bottom edge. Press Esc to cancel.{:else}Click the model to place a magnet. Hold Shift to snap to the pixel grid. Press Esc to cancel.{/if}</div>
   {#if size && dims}
     <div class="dims" id="dims"><b>{dims.size}</b>&nbsp; <span class:warn={dims.warn}>{dims.note}</span></div>
   {/if}

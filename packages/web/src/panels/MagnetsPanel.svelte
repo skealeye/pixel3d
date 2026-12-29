@@ -12,7 +12,7 @@
 
   function place() {
     if (!app.grid) { ui.placing = false; return; }
-    ui.placing = !ui.placing;
+    ui.placing = ui.placing === 'magnet' ? false : 'magnet';
     if (ui.placing) ui.measure = false;
   }
 </script>
@@ -36,7 +36,7 @@
       </div>
     </div>
   {/if}
-  <div class="row"><button class="btn" id="placeMag" class:on={ui.placing} onclick={place}>Place a magnet</button><button class="btn" id="clearMag"
+  <div class="row"><button class="btn" id="placeMag" class:on={ui.placing === 'magnet'} onclick={place}>Place a magnet</button><button class="btn" id="clearMag"
     onclick={() => m.at.length && setting(() => (m.at = []))}>Clear all</button></div>
   <ul class="maglist" id="magList">
     {#each m.at as _, i (i)}

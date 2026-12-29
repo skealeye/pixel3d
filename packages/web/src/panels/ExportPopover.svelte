@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BAMBU_PRINTERS, filamentColors, opaqueBox, safeName, type BambuPrinter, type Settings, type Slicer } from '@pixel3d/core';
+  import { BAMBU_PRINTERS, filamentColors, opaqueBox, safeName, standPegs, type BambuPrinter, type Settings, type Slicer } from '@pixel3d/core';
   import { app, setting, stopPicking, toast, ui } from '../state.svelte';
   import { baseName } from '../presets.svelte';
   import { downloadFiles, failNextExport, runExport } from '../export/exporter';
@@ -24,10 +24,12 @@
   });
 
   const name = $derived(safeName(ui.exportName || 'model'));
-  /** Two printed objects come out as two STL files: halves (front, back) and a clicker (cap, body). An OBJ brings its MTL. */
+  /** Two printed objects come out as two STL files: halves (front, back) and a clicker (cap, body); so does a model with a stand. An OBJ brings its MTL. */
   const fileNames = $derived.by(() => {
     const two = app.settings.make === 'clicker' ? ['cap', 'body'] : app.settings.sides.mode === 'halves' ? ['front', 'back'] : null;
+    const stand = !!app.grid && standPegs(app.grid, app.settings).some((p) => p.ok);
     if (ex.format === 'obj') return `${name}.obj and ${name}.mtl`;
+    if (ex.format === 'stl' && stand) return `${name}.stl and ${name}_stand.stl`;
     return ex.format === 'stl' && two ? `${name}_${two[0]}.stl and ${name}_${two[1]}.stl` : `${name}.${ex.format}`;
   });
   /** Distinct filaments, as the 3MF assigns them (R25). */

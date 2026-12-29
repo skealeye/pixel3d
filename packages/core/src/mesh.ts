@@ -8,6 +8,7 @@ import type { Frame, Outlines, Side, Solid } from './features';
 import { pieces } from './pieces';
 import { buildClicker } from './clicker';
 import { flatShapes, lowestUsed } from './shapes';
+import { besideModel, buildStand, standPegs, standWarnings } from './stand';
 
 type Manifold = InstanceType<ManifoldToplevel['Manifold']>;
 type CrossSection = InstanceType<ManifoldToplevel['CrossSection']>;
@@ -16,17 +17,17 @@ export interface Part {
   name: string;
   hex: string;
   /** Printed object: one file / 3MF object each. `stem` and `socket_<gap>` are the clicker fit-test coupons. */
-  object: 'main' | 'front' | 'back' | 'cap' | 'body' | 'stem' | `socket_${string}`;
+  object: 'main' | 'front' | 'back' | 'cap' | 'body' | 'stand' | 'stem' | `socket_${string}`;
   mesh: { vertProperties: Float32Array; triVerts: Uint32Array };
 }
 
 export interface Model {
   parts: Part[];
-  /** Overall bounding box, mm. */
+  /** Overall bounding box, mm. A stand beside the model is not counted. */
   size: { x: number; y: number; z: number };
   /**
    * The uncut solids' box where the parts are placed (rotated, min Z on the bed), mm. The hole, pockets and cavity
-   * never change it, so a viewer that places the model by it never sees the model move when a cut does.
+   * never change it (nor does a stand, which is left out), so a viewer that places the model by it never sees the model move when a cut does.
    */
   bounds: { min: [number, number, number]; max: [number, number, number] };
   /** Disconnected pieces of the printed result (the most in any one body), after the hole and other cuts. */
@@ -147,9 +148,20 @@ export async function buildModel(g: Grid, s: Settings): Promise<Model> {
       objects = [{ object: 'front', side, solids: front, place: same }, { object: 'back', side, solids: back, place: mirror }];
     }
 
+    // the stand, from the model as it is before any cut (a stand is never made for halves: one object)
+    const pegs = standPegs(g, s);
+    let stand: Manifold | null = null;
+    if (pegs.length) {
+      const all = objects[0]!.solids;
+      const mm = (cs: CrossSection) => keep(keep(cs.translate([-box.x0, -box.y0])).scale([px.x, px.y]));
+      // the loop is in the base, or a part of its own
+      const seen = [mm(tall), ...(s.base.enabled ? [mm(baseOutline)] : []), ...all.filter((x) => x.name === 'base' || x.name === 'loop').map((x) => keep(x.m.project()))];
+      stand = buildStand(wasm, g, s, keep(wasm.CrossSection.union(seen)), bounds(all.map((x) => x.m)).min[1]!, keep);
+    }
+
     // size and placement from the uncut solids, so the hole, pockets and cavity never move the model
     const bb = bounds(objects.flatMap((o) => o.solids.map((x) => x.m)));
-    const warnings = new Set<string>();
+    const warnings = new Set<string>(standWarnings(pegs, s));
     const pauses: Manifold[] = [];
     let pieceCount: number | null = null;
     for (const o of objects) {
@@ -175,6 +187,13 @@ export async function buildModel(g: Grid, s: Settings): Promise<Model> {
         const mesh = placed[i]!.getMesh();
         parts.push({ name: x.name, hex: x.hex, object: o.object, mesh: { vertProperties: mesh.vertProperties, triVerts: mesh.triVerts } });
       });
+    }
+    // the stand always prints flat, beside the model however that is turned
+    if (stand) {
+      const seat = { min: rb.min as unknown as number[], max: rb.max as unknown as number[] }, sb = stand.boundingBox();
+      const [dx, dy] = besideModel(seat, { min: sb.min as unknown as number[], max: sb.max as unknown as number[] });
+      const mesh = keep(stand.translate([dx, dy, 0])).getMesh();
+      parts.push({ name: 'stand', hex: s.stand.color, object: 'stand', mesh: { vertProperties: mesh.vertProperties, triVerts: mesh.triVerts } });
     }
     // a sealed pocket's closing layer, only while the pocket still stands upright after rotation
     const pauseZ = new Set<number>();

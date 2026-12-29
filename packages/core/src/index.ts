@@ -31,6 +31,8 @@ export type { Model, Part } from './mesh';
 export { MX, TRAVEL_MARGIN, CAP_ROOF, MIN_ART, MIN_WALL, FIT_STEPS, capThickness, buildClicker, clickerLevels, fitTest } from './clicker';
 export { edgeAtAngle, loopSolid, holeCutter, magnetCutters, insideCutter, MAGNETS, magnetSize } from './features';
 export type { Frame, Edge, Side } from './features';
+export { standOn, standPegs, standWarnings, pegFractions, besideModel, STAND } from './stand';
+export type { Peg } from './stand';
 export { initManifold } from './manifold';
 export { toSTL } from './export/stl';
 export { to3MF } from './export/threemf';

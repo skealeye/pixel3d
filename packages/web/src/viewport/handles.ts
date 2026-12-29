@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { magnetSize, opaqueBox, pixelSize, placeRelative, type Anchor, type Grid, type Settings } from '@pixel3d/core';
+import { magnetSize, opaqueBox, pixelSize, placeRelative, standPegs, STAND, type Anchor, type Grid, type Settings } from '@pixel3d/core';
 
 /**
- * Drag handles for the keychain hole and the magnets, and the conversions between the model frame and settings
+ * Drag handles for the keychain hole, the magnets and the stand's holes, and the conversions between the model frame and settings
  * anchors. The model frame is core `buildModel`'s, unrotated: mm, the opaque box's bottom-left corner at the origin,
  * +Y up the image. An anchor is a fraction of the opaque box measured from its top-left (core `placeRelative`).
  */
 
-export interface Handle { kind: 'hole' | 'magnet'; i: number; x: number; y: number; round: boolean; size: number }
+export type HandleKind = 'hole' | 'magnet' | 'stand';
+/** `size` is the marker's width; `high` its height, when that differs. */
+export interface Handle { kind: HandleKind; i: number; x: number; y: number; round: boolean; size: number; high?: number }
 
 /** The art's frame: mm per pixel and the opaque box (y up, in cells), or null with nothing opaque. */
 export function artFrame(g: Grid, s: Settings) {
@@ -54,9 +56,15 @@ export function handlesOf(g: Grid, s: Settings): Handle[] {
     const p = anchorToModel(a, g, s);
     if (p) out.push({ kind: 'magnet', i, ...p, round: true, size: d });
   });
+  // a hole with no room keeps a marker, so it can be dragged to a better place
+  standPegs(g, s).forEach((p, i) => {
+    const high = p.ok ? p.depth : STAND.minDeep;
+    out.push({ kind: 'stand', i, x: p.x, y: p.edge + high / 2, round: false, size: p.ok ? p.w : STAND.minWidth, high });
+  });
   return out;
 }
 
+const ghostStand = new THREE.MeshBasicMaterial({ color: '#5aa9e6', transparent: true, opacity: 0.5, depthTest: false });
 const ghostGold = new THREE.MeshBasicMaterial({ color: '#d9a441', transparent: true, opacity: 0.45, depthTest: false });
 const ghostMag = new THREE.MeshBasicMaterial({ color: '#e0715c', transparent: true, opacity: 0.35, depthTest: false });
 
@@ -69,8 +77,8 @@ export function handleMeshes(list: Handle[], top: number): THREE.Mesh[] {
     const t = h.kind === 'hole' ? 0.6 : 0.4;
     const geo = h.round
       ? new THREE.CylinderGeometry(h.size / 2, h.size / 2, t, 32).rotateX(Math.PI / 2)
-      : new THREE.BoxGeometry(h.size, h.size, t);
-    const m = new THREE.Mesh(geo, h.kind === 'hole' ? ghostGold : ghostMag);
+      : new THREE.BoxGeometry(h.size, h.high ?? h.size, t);
+    const m = new THREE.Mesh(geo, h.kind === 'hole' ? ghostGold : h.kind === 'stand' ? ghostStand : ghostMag);
     m.position.set(h.x, h.y, top + t / 2);
     m.renderOrder = h.kind === 'hole' ? 10 : 11;
     m.userData.handle = { kind: h.kind, i: h.i };
